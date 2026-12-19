@@ -11,6 +11,8 @@ documentation = "https://docs.rs/tetris3d"
 keywords = ["tetris", "game", "3d", "macroquad", "rust"]
 categories = ["games", "graphics"]
 
+[dependencies]
+macroquad = "0.4.16"
 
 [lints.rust]
 missing_docs = "deny"
