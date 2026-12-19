@@ -1,0 +1,6 @@
+/target/
+/bin/
+/graphify-rs-out/
+/.rag-index/
+/.callgraph-index.bin
+/tetris-handoff.md
