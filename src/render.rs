@@ -13,6 +13,112 @@ use crate::game::Game;
 use crate::rules::{ActivePiece, BOARD_HEIGHT, BOARD_WIDTH, Coord};
 use crate::theme::{Theme, mix_color, shade, with_alpha};
 
+/// Duration in seconds of a line-clear burst effect.
+pub const LINE_BURST_DURATION: f32 = 0.55;
+
+/// Duration in seconds of the camera shake effect.
+pub const SHAKE_DURATION: f32 = 0.30;
+
+/// Maximum amplitude in world units of the soft camera shake.
+pub const MAX_SHAKE_AMPLITUDE: f32 = 0.36;
+
+/// Short-lived visual effects layered over the 3D scene.
+///
+/// The effect state is purely visual and never feeds back into the rules.
+/// Line clears record the cleared row indices for expanding beams and sparks,
+/// and both line clears and hard drops start a decaying camera shake whose
+/// amplitude stays bounded by [`MAX_SHAKE_AMPLITUDE`].
+#[derive(Clone, Debug, Default)]
+pub struct Effects {
+    burst_rows: Vec<i32>,
+    burst_age: f32,
+    shake_age: f32,
+    shake_strength: f32,
+}
+
+impl Effects {
+    /// Create an idle effect state with no active bursts or shake.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Start a line-clear burst across the supplied cleared board rows.
+    pub fn trigger_line_clear(&mut self, rows: &[i32]) {
+        self.burst_rows.clear();
+        self.burst_rows.extend_from_slice(rows);
+        self.burst_age = 0.0;
+        let clear_strength = (0.16 + 0.04 * rows.len() as f32).min(MAX_SHAKE_AMPLITUDE);
+        if clear_strength >= self.shake_amplitude() {
+            self.shake_strength = clear_strength;
+            self.shake_age = 0.0;
+        }
+    }
+
+    /// Start a subtle camera shake for a hard drop of `cells` rows.
+    ///
+    /// A zero-cell drop is ignored because the piece locked on contact.
+    pub fn trigger_hard_drop(&mut self, cells: u32) {
+        if cells == 0 {
+            return;
+        }
+        let drop_strength = (0.045 + 0.008 * cells as f32).min(0.20);
+        if drop_strength >= self.shake_amplitude() {
+            self.shake_strength = drop_strength;
+            self.shake_age = 0.0;
+        }
+    }
+
+    /// Advance effect timers by `dt` seconds, clamped to non-negative time.
+    pub fn advance(&mut self, dt: f32) {
+        let dt = dt.max(0.0);
+        self.burst_age += dt;
+        self.shake_age += dt;
+        if self.burst_age >= LINE_BURST_DURATION {
+            self.burst_rows.clear();
+            self.burst_age = LINE_BURST_DURATION;
+        }
+        if self.shake_age >= SHAKE_DURATION {
+            self.shake_strength = 0.0;
+            self.shake_age = SHAKE_DURATION;
+        }
+    }
+
+    /// Row indices currently covered by the line-clear burst.
+    pub fn burst_rows(&self) -> &[i32] {
+        &self.burst_rows
+    }
+
+    /// Remaining burst intensity from one at trigger down to zero.
+    pub fn burst_strength(&self) -> f32 {
+        if self.burst_rows.is_empty() {
+            return 0.0;
+        }
+        (1.0 - self.burst_age / LINE_BURST_DURATION).clamp(0.0, 1.0)
+    }
+
+    /// Current decaying amplitude of the camera shake in world units.
+    pub fn shake_amplitude(&self) -> f32 {
+        if self.shake_age >= SHAKE_DURATION {
+            return 0.0;
+        }
+        let envelope = 1.0 - self.shake_age / SHAKE_DURATION;
+        (self.shake_strength * envelope * envelope).clamp(0.0, MAX_SHAKE_AMPLITUDE)
+    }
+
+    /// World-space camera offset for the current shake state at `elapsed`.
+    pub fn shake_offset(&self, elapsed: f32) -> Vec3 {
+        let amplitude = self.shake_amplitude();
+        if amplitude <= 0.0 {
+            return Vec3::ZERO;
+        }
+        vec3(
+            (elapsed * 67.0).sin() * amplitude,
+            (elapsed * 83.0 + 0.6).sin() * amplitude * 0.75,
+            (elapsed * 53.0 + 1.1).sin() * amplitude * 0.35,
+        )
+    }
+}
+
 /// Width and height of one board cell in world units.
 pub const CELL_SIZE: f32 = 1.0;
 
@@ -151,13 +257,18 @@ impl Renderer {
 
     /// Draw one complete frame of the game world.
     ///
-    /// The renderer clears the background, installs its perspective camera,
-    /// draws the layered scene and playfield, and restores the default
-    /// screen camera before returning.
-    pub fn draw(&self, game: &Game, elapsed: f32) {
+    /// The renderer selects the palette for the game's current level, clears
+    /// the background, installs its perspective camera with any active soft
+    /// shake, draws the layered scene, playfield, and effect bursts, and
+    /// restores the default screen camera before returning.
+    pub fn draw(&mut self, game: &Game, elapsed: f32, effects: &Effects) {
+        self.theme = Theme::for_level(game.level());
         clear_background(self.theme.backdrop_top);
         let aspect = (screen_width() / screen_height().max(1.0)).clamp(0.5, 3.0);
-        let camera = camera_for_time(elapsed, aspect);
+        let mut camera = camera_for_time(elapsed, aspect);
+        let shake = effects.shake_offset(elapsed);
+        camera.position += shake;
+        camera.target += shake * 0.35;
         set_camera(&camera);
 
         self.draw_backdrop();
@@ -170,6 +281,7 @@ impl Renderer {
         self.draw_board(game);
         self.draw_ghost(game);
         self.draw_active(game);
+        self.draw_line_bursts(effects);
 
         set_default_camera();
     }
@@ -426,6 +538,68 @@ impl Renderer {
         }
     }
 
+    fn draw_line_bursts(&self, effects: &Effects) {
+        let strength = effects.burst_strength();
+        if strength <= 0.0 {
+            return;
+        }
+        let life = 1.0 - strength;
+        let white = Color::new(1.0, 1.0, 1.0, 1.0);
+        let accent = self.theme.frame_accent;
+        let core = mix_color(accent, white, 0.65);
+        let half_width = (WELL_RIGHT - WELL_LEFT) * 0.5 + 0.35;
+        for &row in effects.burst_rows() {
+            if !(0..BOARD_HEIGHT).contains(&row) {
+                continue;
+            }
+            let y = cell_center(0, row).y;
+            let glow_height = 1.5 + life * 1.2;
+            draw_affine_parallelogram(
+                vec3(-half_width, y - glow_height * 0.5, 0.78),
+                vec3(half_width * 2.0, 0.0, 0.0),
+                vec3(0.0, glow_height, 0.0),
+                None,
+                with_alpha(accent, strength * 0.20),
+            );
+            let beam_height = 0.10 + 0.85 * strength * strength;
+            let beam_width = half_width * 2.0 * (0.55 + 0.45 * life.sqrt());
+            draw_affine_parallelogram(
+                vec3(-beam_width * 0.5, y - beam_height * 0.5, 0.94),
+                vec3(beam_width, 0.0, 0.0),
+                vec3(0.0, beam_height, 0.0),
+                None,
+                with_alpha(core, strength * 0.85),
+            );
+            let streak = 0.9 + life * 2.4;
+            let streak_height = 0.06 + 0.04 * strength;
+            for direction in [-1.0_f32, 1.0_f32] {
+                let streak_y = y + direction * streak;
+                draw_affine_parallelogram(
+                    vec3(-half_width * 0.85, streak_y - streak_height * 0.5, 1.02),
+                    vec3(half_width * 1.7, 0.0, 0.0),
+                    vec3(0.0, streak_height, 0.0),
+                    None,
+                    with_alpha(core, strength * 0.55),
+                );
+            }
+            let spark_size = 0.10 + 0.16 * strength;
+            for spark in 0..14_u32 {
+                let angle = spark as f32 * 1.7 + row as f32 * 0.37;
+                let distance = life * (2.2 + (spark % 5) as f32 * 0.55);
+                let dx = (angle.cos() * distance * 2.4).clamp(-half_width, half_width);
+                let dy = angle.sin() * distance * 0.55 - life * life * 0.8;
+                let size = spark_size * (0.6 + 0.4 * ((spark % 3) as f32 / 2.0));
+                draw_affine_parallelogram(
+                    vec3(dx - size * 0.5, y + dy - size * 0.5, 1.08),
+                    vec3(size, 0.0, 0.0),
+                    vec3(0.0, size, 0.0),
+                    None,
+                    with_alpha(mix_color(accent, white, 0.45), strength * 0.85),
+                );
+            }
+        }
+    }
+
     fn draw_vertical_gradient(
         &self,
         origin: Vec3,
@@ -617,7 +791,8 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::{
-        CAMERA_BASE_Z, CELL_SIZE, camera_for_time, cell_center, face_light_factor, ghost_cells,
+        CAMERA_BASE_Z, CELL_SIZE, Effects, LINE_BURST_DURATION, MAX_SHAKE_AMPLITUDE,
+        SHAKE_DURATION, camera_for_time, cell_center, face_light_factor, ghost_cells,
         is_visible_cell,
     };
     use crate::rules::{ActivePiece, TetrominoKind};
@@ -626,6 +801,57 @@ mod tests {
 
     fn close(first: f32, second: f32) -> bool {
         (first - second).abs() < 0.000_1
+    }
+
+    #[test]
+    fn line_clear_burst_lasts_its_duration_and_clears() {
+        let mut effects = Effects::new();
+        assert_eq!(effects.burst_strength(), 0.0);
+        assert!(effects.burst_rows().is_empty());
+
+        effects.trigger_line_clear(&[17, 18]);
+        assert_eq!(effects.burst_rows(), &[17, 18]);
+        assert!(close(effects.burst_strength(), 1.0));
+
+        effects.advance(LINE_BURST_DURATION * 0.5);
+        assert!(effects.burst_strength() > 0.4 && effects.burst_strength() < 0.6);
+        effects.advance(LINE_BURST_DURATION);
+        assert_eq!(effects.burst_strength(), 0.0);
+        assert!(effects.burst_rows().is_empty());
+    }
+
+    #[test]
+    fn camera_shake_decays_and_stays_soft() {
+        let mut effects = Effects::new();
+        assert_eq!(effects.shake_offset(1.0), vec3(0.0, 0.0, 0.0));
+
+        effects.trigger_line_clear(&[19, 18, 17, 16]);
+        let peak = effects.shake_amplitude();
+        assert!(peak > 0.0 && peak <= MAX_SHAKE_AMPLITUDE);
+        let offset = effects.shake_offset(0.37);
+        assert!(offset.length() <= MAX_SHAKE_AMPLITUDE * 1.5);
+        assert!(offset.x != 0.0 || offset.y != 0.0 || offset.z != 0.0);
+
+        effects.advance(SHAKE_DURATION * 0.5);
+        assert!(effects.shake_amplitude() < peak);
+        effects.advance(SHAKE_DURATION);
+        assert_eq!(effects.shake_amplitude(), 0.0);
+        assert_eq!(effects.shake_offset(0.37), vec3(0.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn hard_drop_shake_is_weaker_than_line_clear_shake() {
+        let mut drop = Effects::new();
+        drop.trigger_hard_drop(0);
+        assert_eq!(drop.shake_amplitude(), 0.0);
+        drop.trigger_hard_drop(18);
+        let drop_peak = drop.shake_amplitude();
+
+        let mut clear = Effects::new();
+        clear.trigger_line_clear(&[19]);
+        assert!(drop_peak > 0.0);
+        assert!(drop_peak < clear.shake_amplitude());
+        assert!(clear.shake_amplitude() <= 0.25);
     }
 
     #[test]

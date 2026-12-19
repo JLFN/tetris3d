@@ -6,13 +6,15 @@
 
 use macroquad::prelude::Color;
 
+use crate::game::LEVEL_COUNT;
 use crate::rules::TetrominoKind;
 
 /// Complete visual palette and lighting configuration for one scene.
 ///
-/// [`Theme::default`] supplies a deep midnight arcade palette with cyan
-/// framing and saturated tetromino colors. Later presentation layers can
-/// derive level-specific variants while keeping the same shading contract.
+/// [`Theme::default`] supplies the deep midnight arcade palette for level one.
+/// [`Theme::for_level`] derives ten distinct palettes that keep the same
+/// shading contract while changing backdrop, frame, haze, well, and pedestal
+/// colors for each campaign level.
 #[derive(Clone, Debug)]
 pub struct Theme {
     /// Color at the top of the depth backdrop gradient.
@@ -107,10 +109,175 @@ impl Default for Theme {
     }
 }
 
+/// Core colors that define one campaign level palette.
+#[derive(Clone, Copy)]
+struct LevelPalette {
+    name: &'static str,
+    accent: Color,
+    backdrop_top: Color,
+    backdrop_bottom: Color,
+    haze: Color,
+    floor: Color,
+    well_top: Color,
+    well_bottom: Color,
+}
+
+/// Ten curated campaign palettes in ascending level order.
+const LEVEL_PALETTES: [LevelPalette; LEVEL_COUNT as usize] = [
+    LevelPalette {
+        name: "MIDNIGHT ARCADE",
+        accent: Color::new(0.22, 0.80, 0.94, 1.0),
+        backdrop_top: Color::new(0.010, 0.016, 0.045, 1.0),
+        backdrop_bottom: Color::new(0.030, 0.055, 0.110, 1.0),
+        haze: Color::new(0.10, 0.42, 0.62, 1.0),
+        floor: Color::new(0.018, 0.028, 0.055, 1.0),
+        well_top: Color::new(0.018, 0.035, 0.075, 1.0),
+        well_bottom: Color::new(0.010, 0.018, 0.042, 1.0),
+    },
+    LevelPalette {
+        name: "NEON HARBOR",
+        accent: Color::new(0.98, 0.28, 0.72, 1.0),
+        backdrop_top: Color::new(0.030, 0.008, 0.050, 1.0),
+        backdrop_bottom: Color::new(0.095, 0.025, 0.145, 1.0),
+        haze: Color::new(0.62, 0.14, 0.52, 1.0),
+        floor: Color::new(0.035, 0.010, 0.055, 1.0),
+        well_top: Color::new(0.060, 0.020, 0.090, 1.0),
+        well_bottom: Color::new(0.025, 0.008, 0.045, 1.0),
+    },
+    LevelPalette {
+        name: "EMBER FOUNDRY",
+        accent: Color::new(1.00, 0.48, 0.14, 1.0),
+        backdrop_top: Color::new(0.040, 0.016, 0.008, 1.0),
+        backdrop_bottom: Color::new(0.125, 0.045, 0.020, 1.0),
+        haze: Color::new(0.75, 0.26, 0.08, 1.0),
+        floor: Color::new(0.045, 0.018, 0.010, 1.0),
+        well_top: Color::new(0.080, 0.030, 0.014, 1.0),
+        well_bottom: Color::new(0.035, 0.012, 0.006, 1.0),
+    },
+    LevelPalette {
+        name: "VERDANT CIRCUIT",
+        accent: Color::new(0.24, 0.95, 0.52, 1.0),
+        backdrop_top: Color::new(0.008, 0.035, 0.026, 1.0),
+        backdrop_bottom: Color::new(0.020, 0.105, 0.070, 1.0),
+        haze: Color::new(0.10, 0.58, 0.34, 1.0),
+        floor: Color::new(0.010, 0.040, 0.030, 1.0),
+        well_top: Color::new(0.015, 0.070, 0.050, 1.0),
+        well_bottom: Color::new(0.006, 0.028, 0.020, 1.0),
+    },
+    LevelPalette {
+        name: "SOLAR FLUX",
+        accent: Color::new(1.00, 0.82, 0.22, 1.0),
+        backdrop_top: Color::new(0.045, 0.030, 0.008, 1.0),
+        backdrop_bottom: Color::new(0.140, 0.085, 0.020, 1.0),
+        haze: Color::new(0.82, 0.55, 0.10, 1.0),
+        floor: Color::new(0.050, 0.035, 0.010, 1.0),
+        well_top: Color::new(0.085, 0.055, 0.015, 1.0),
+        well_bottom: Color::new(0.030, 0.020, 0.006, 1.0),
+    },
+    LevelPalette {
+        name: "VIOLET NEBULA",
+        accent: Color::new(0.64, 0.36, 1.00, 1.0),
+        backdrop_top: Color::new(0.020, 0.010, 0.055, 1.0),
+        backdrop_bottom: Color::new(0.065, 0.030, 0.150, 1.0),
+        haze: Color::new(0.42, 0.20, 0.82, 1.0),
+        floor: Color::new(0.025, 0.012, 0.060, 1.0),
+        well_top: Color::new(0.040, 0.020, 0.095, 1.0),
+        well_bottom: Color::new(0.015, 0.008, 0.040, 1.0),
+    },
+    LevelPalette {
+        name: "GLACIER RIFT",
+        accent: Color::new(0.62, 0.92, 1.00, 1.0),
+        backdrop_top: Color::new(0.020, 0.040, 0.060, 1.0),
+        backdrop_bottom: Color::new(0.060, 0.115, 0.155, 1.0),
+        haze: Color::new(0.42, 0.72, 0.86, 1.0),
+        floor: Color::new(0.028, 0.050, 0.070, 1.0),
+        well_top: Color::new(0.035, 0.070, 0.100, 1.0),
+        well_bottom: Color::new(0.015, 0.030, 0.050, 1.0),
+    },
+    LevelPalette {
+        name: "CRIMSON CORE",
+        accent: Color::new(1.00, 0.20, 0.24, 1.0),
+        backdrop_top: Color::new(0.050, 0.008, 0.014, 1.0),
+        backdrop_bottom: Color::new(0.140, 0.022, 0.035, 1.0),
+        haze: Color::new(0.72, 0.10, 0.16, 1.0),
+        floor: Color::new(0.055, 0.010, 0.016, 1.0),
+        well_top: Color::new(0.085, 0.014, 0.022, 1.0),
+        well_bottom: Color::new(0.032, 0.006, 0.010, 1.0),
+    },
+    LevelPalette {
+        name: "GOLDEN SPIRE",
+        accent: Color::new(0.96, 0.66, 0.20, 1.0),
+        backdrop_top: Color::new(0.012, 0.016, 0.050, 1.0),
+        backdrop_bottom: Color::new(0.050, 0.040, 0.085, 1.0),
+        haze: Color::new(0.55, 0.38, 0.12, 1.0),
+        floor: Color::new(0.020, 0.020, 0.045, 1.0),
+        well_top: Color::new(0.030, 0.030, 0.075, 1.0),
+        well_bottom: Color::new(0.012, 0.012, 0.035, 1.0),
+    },
+    LevelPalette {
+        name: "PRISM SINGULARITY",
+        accent: Color::new(1.00, 0.94, 1.00, 1.0),
+        backdrop_top: Color::new(0.020, 0.010, 0.040, 1.0),
+        backdrop_bottom: Color::new(0.065, 0.040, 0.105, 1.0),
+        haze: Color::new(0.62, 0.42, 0.86, 1.0),
+        floor: Color::new(0.025, 0.018, 0.050, 1.0),
+        well_top: Color::new(0.040, 0.030, 0.085, 1.0),
+        well_bottom: Color::new(0.015, 0.010, 0.035, 1.0),
+    },
+];
+
+/// Return the display name for a campaign level, clamping out-of-range values.
+pub fn level_name(level: u8) -> &'static str {
+    let index = usize::from(level.clamp(1, LEVEL_COUNT)) - 1;
+    LEVEL_PALETTES[index].name
+}
+
+fn from_palette(palette: &LevelPalette) -> Theme {
+    let base = Theme::default();
+    let accent = palette.accent;
+    Theme {
+        backdrop_top: palette.backdrop_top,
+        backdrop_bottom: palette.backdrop_bottom,
+        backdrop_haze: palette.haze,
+        floor: palette.floor,
+        architecture_dark: mix_color(palette.backdrop_bottom, palette.backdrop_top, 0.35),
+        architecture_edge: accent,
+        well_back_top: palette.well_top,
+        well_back_bottom: palette.well_bottom,
+        grid_line: with_alpha(
+            mix_color(accent, Color::new(1.0, 1.0, 1.0, 1.0), 0.10),
+            0.55,
+        ),
+        frame_dark: mix_color(palette.backdrop_bottom, accent, 0.08),
+        frame_mid: mix_color(palette.backdrop_top, accent, 0.24),
+        frame_light: mix_color(palette.backdrop_top, accent, 0.46),
+        frame_accent: accent,
+        pedestal_dark: mix_color(palette.backdrop_bottom, accent, 0.06),
+        pedestal_mid: mix_color(palette.backdrop_bottom, accent, 0.14),
+        pedestal_top: mix_color(palette.backdrop_bottom, accent, 0.26),
+        pedestal_trim: mix_color(accent, Color::new(1.0, 1.0, 1.0, 1.0), 0.10),
+        ..base
+    }
+}
+
 impl Theme {
     /// Return the base color for a tetromino kind.
     pub fn piece_color(&self, kind: TetrominoKind) -> Color {
         self.piece_colors[kind.index()]
+    }
+
+    /// Build the curated palette for a campaign level from one through ten.
+    ///
+    /// Out-of-range levels clamp to the nearest valid level. Level one returns
+    /// [`Theme::default`] exactly; every other level supplies its own distinct
+    /// backdrop, haze, accent, frame, well, and pedestal colors while keeping
+    /// the classic tetromino colors and lighting strengths.
+    pub fn for_level(level: u8) -> Self {
+        let clamped = level.clamp(1, LEVEL_COUNT);
+        if clamped == 1 {
+            return Self::default();
+        }
+        from_palette(&LEVEL_PALETTES[usize::from(clamped) - 1])
     }
 }
 
@@ -145,12 +312,92 @@ pub fn with_alpha(color: Color, alpha: f32) -> Color {
 
 #[cfg(test)]
 mod tests {
-    use super::{Theme, mix_color, shade, with_alpha};
+    use super::{Theme, level_name, mix_color, shade, with_alpha};
+    use crate::game::LEVEL_COUNT;
     use crate::rules::TetrominoKind;
     use macroquad::prelude::Color;
 
     fn close(first: f32, second: f32) -> bool {
         (first - second).abs() < 0.000_01
+    }
+
+    #[test]
+    fn level_one_theme_matches_default_palette() {
+        let default = Theme::default();
+        let first = Theme::for_level(1);
+        assert!(close(first.frame_accent.r, default.frame_accent.r));
+        assert!(close(first.frame_accent.g, default.frame_accent.g));
+        assert!(close(first.frame_accent.b, default.frame_accent.b));
+        assert!(close(first.backdrop_top.r, default.backdrop_top.r));
+        assert!(close(first.backdrop_bottom.b, default.backdrop_bottom.b));
+        assert!(close(first.backdrop_haze.g, default.backdrop_haze.g));
+        assert!(close(first.piece_colors[0].g, default.piece_colors[0].g));
+    }
+
+    #[test]
+    fn ten_level_palettes_are_all_distinct() {
+        let themes: Vec<Theme> = (1..=LEVEL_COUNT).map(Theme::for_level).collect();
+        assert_eq!(themes.len(), 10);
+        for (outer, first) in themes.iter().enumerate() {
+            for second in themes.iter().skip(outer + 1) {
+                let accent_diff = (first.frame_accent.r - second.frame_accent.r).abs()
+                    + (first.frame_accent.g - second.frame_accent.g).abs()
+                    + (first.frame_accent.b - second.frame_accent.b).abs();
+                let backdrop_diff = (first.backdrop_top.r - second.backdrop_top.r).abs()
+                    + (first.backdrop_top.g - second.backdrop_top.g).abs()
+                    + (first.backdrop_bottom.b - second.backdrop_bottom.b).abs();
+                let haze_diff = (first.backdrop_haze.r - second.backdrop_haze.r).abs()
+                    + (first.backdrop_haze.g - second.backdrop_haze.g).abs()
+                    + (first.backdrop_haze.b - second.backdrop_haze.b).abs();
+                assert!(
+                    accent_diff > 0.08 || backdrop_diff > 0.02 || haze_diff > 0.08,
+                    "themes at indices {outer} and {} are too similar",
+                    outer + 1
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn level_themes_preserve_piece_colors_and_lighting() {
+        let base = Theme::default();
+        for level in 1..=LEVEL_COUNT {
+            let theme = Theme::for_level(level);
+            assert!(close(theme.ambient, base.ambient));
+            assert!(close(theme.key_strength, base.key_strength));
+            assert!(close(theme.fill_strength, base.fill_strength));
+            assert!(close(theme.ghost_alpha, base.ghost_alpha));
+            for kind in TetrominoKind::ALL {
+                let color = theme.piece_color(kind);
+                let base_color = base.piece_color(kind);
+                assert!(close(color.r, base_color.r));
+                assert!(close(color.g, base_color.g));
+                assert!(close(color.b, base_color.b));
+            }
+            assert!(theme.frame_accent.a > 0.9);
+            assert!(theme.backdrop_top.a > 0.9);
+        }
+    }
+
+    #[test]
+    fn levels_clamp_and_names_cover_ten_levels() {
+        let low = Theme::for_level(0);
+        let high = Theme::for_level(99);
+        let first = Theme::for_level(1);
+        let tenth = Theme::for_level(10);
+        assert!(close(low.frame_accent.b, first.frame_accent.b));
+        assert!(close(high.frame_accent.r, tenth.frame_accent.r));
+        for level in 1..=LEVEL_COUNT {
+            assert!(!level_name(level).is_empty());
+            assert!(level_name(level).is_ascii());
+        }
+        assert_eq!(level_name(0), level_name(1));
+        assert_eq!(level_name(200), level_name(LEVEL_COUNT));
+        for outer in 1..=LEVEL_COUNT {
+            for inner in (outer + 1)..=LEVEL_COUNT {
+                assert_ne!(level_name(outer), level_name(inner));
+            }
+        }
     }
 
     #[test]

@@ -1,16 +1,18 @@
 //! Tetris 3D desktop entry point.
 //!
-//! Runs a minimal macroquad frame loop that forwards keyboard input to the
-//! rules-backed [`Game`] state machine and draws the scene through
-//! [`Renderer`]. The environment variable `TETRIS3D_PROBE_MS` requests an
+//! Runs a macroquad frame loop that forwards keyboard input to the
+//! rules-backed [`Game`] state machine, triggers visual effects on hard drops
+//! and line clears, and draws the 3D scene plus the screen-space HUD and
+//! overlays. The environment variable `TETRIS3D_PROBE_MS` requests an
 //! automatic exit after that many milliseconds, which supports launch probes.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use macroquad::prelude::*;
-use tetris3d::render::Renderer;
+use tetris3d::render::{Effects, Renderer};
 use tetris3d::theme::Theme;
-use tetris3d::{Game, GamePhase};
+use tetris3d::ui;
+use tetris3d::{BOARD_HEIGHT, BOARD_WIDTH, Game, GamePhase};
 
 /// Environment variable naming an optional auto-exit delay in milliseconds.
 const PROBE_MS_ENV: &str = "TETRIS3D_PROBE_MS";
@@ -34,7 +36,25 @@ fn seed_from_clock() -> u64 {
         .unwrap_or(0x5EED_1234_ABCD_EF01)
 }
 
-fn handle_input(game: &mut Game) {
+/// Rows that would be full if the active piece landed at its ghost position.
+///
+/// Used to place line-clear bursts on the rows that a lock is about to clear.
+fn full_rows_with_ghost(game: &Game) -> Vec<i32> {
+    let ghost_cells = game.ghost_piece().map(|piece| piece.cells());
+    let board = game.board();
+    (0..BOARD_HEIGHT)
+        .filter(|&row| {
+            (0..BOARD_WIDTH).all(|column| {
+                board.cell(column, row).is_some()
+                    || ghost_cells
+                        .as_ref()
+                        .is_some_and(|cells| cells.contains(&(column, row)))
+            })
+        })
+        .collect()
+}
+
+fn handle_input(game: &mut Game, effects: &mut Effects) {
     match game.phase() {
         GamePhase::Title => {
             if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::KpEnter) {
@@ -71,7 +91,15 @@ fn handle_input(game: &mut Game) {
                 game.soft_drop_step();
             }
             if is_key_pressed(KeyCode::Space) {
-                game.hard_drop();
+                let rows = full_rows_with_ghost(game);
+                let lines_before = game.lines_total();
+                let distance = game.hard_drop();
+                if distance > 0 {
+                    effects.trigger_hard_drop(distance);
+                }
+                if game.lines_total() > lines_before {
+                    effects.trigger_line_clear(&rows);
+                }
             }
             if is_key_pressed(KeyCode::C) {
                 game.hold_piece();
@@ -98,9 +126,6 @@ fn handle_input(game: &mut Game) {
             if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) {
                 game.advance_from_level_clear();
             }
-            if is_key_pressed(KeyCode::R) {
-                game.restart();
-            }
         }
         GamePhase::GameOver | GamePhase::Victory => {
             if is_key_pressed(KeyCode::R)
@@ -116,18 +141,28 @@ fn handle_input(game: &mut Game) {
 #[macroquad::main(window_conf)]
 async fn main() {
     let mut game = Game::new(seed_from_clock());
-    let renderer = Renderer::new(Theme::default());
+    let mut renderer = Renderer::new(Theme::default());
+    let mut effects = Effects::new();
     let probe_ms = std::env::var(PROBE_MS_ENV)
         .ok()
         .and_then(|value| value.parse::<f64>().ok());
     let started = get_time();
 
     loop {
-        handle_input(&mut game);
+        handle_input(&mut game, &mut effects);
+        let lines_after_input = game.lines_total();
+        let pending_rows = full_rows_with_ghost(&game);
         let dt_ms = (get_frame_time() * 1000.0).clamp(0.0, 100.0);
         let soft_drop = game.phase() == GamePhase::Playing && is_key_down(KeyCode::Down);
         game.update(dt_ms, soft_drop);
-        renderer.draw(&game, get_time() as f32);
+        if game.lines_total() > lines_after_input {
+            effects.trigger_line_clear(&pending_rows);
+        }
+        effects.advance(dt_ms / 1000.0);
+
+        let elapsed = get_time() as f32;
+        renderer.draw(&game, elapsed, &effects);
+        ui::draw(&game, elapsed);
         next_frame().await;
 
         if let Some(limit) = probe_ms
