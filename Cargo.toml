@@ -7,13 +7,10 @@ description = "A polished 3D Tetris game with ten progressive levels"
 license = "MIT"
 readme = "README.md"
 repository = "https://example.invalid/tetris3d"
-homepage = "https://example.invalid/tetris3d"
 documentation = "https://docs.rs/tetris3d"
 keywords = ["tetris", "game", "3d", "macroquad", "rust"]
 categories = ["games", "graphics"]
 
-[dependencies]
-macroquad = "0.4.16"
 
 [lints.rust]
 missing_docs = "deny"

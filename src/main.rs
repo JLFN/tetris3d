@@ -1,3 +1,5 @@
+//! Tetris 3D desktop entry point placeholder for the rules phase.
+
 fn main() {
-    println!("Hello, world!");
+    println!("tetris3d rules foundation");
 }
