@@ -56,3 +56,20 @@ fn public_api_clears_a_completed_row() {
         Err(LockError::OutOfBoundsOrOccupied)
     );
 }
+
+#[test]
+fn public_api_rejects_locking_above_visible_board() {
+    let mut board = Board::new();
+    let piece = ActivePiece {
+        kind: TetrominoKind::O,
+        rotation: Rotation::Spawn,
+        x: 4,
+        y: -1,
+    };
+    assert!(piece.cells().iter().any(|&(_, y)| y < 0));
+    assert_eq!(
+        board.lock_piece(&piece),
+        Err(LockError::OutOfBoundsOrOccupied)
+    );
+    assert!(board.cells().iter().all(Option::is_none));
+}

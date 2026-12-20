@@ -261,10 +261,13 @@ impl Board {
     /// # Errors
     ///
     /// Returns [`LockError::OutOfBoundsOrOccupied`] without modifying the
-    /// board if any piece cell is blocked.
+    /// board if any piece cell is outside the visible board or overlaps a
+    /// filled cell. Cells above the visible board are not lockable.
     pub fn lock_piece(&mut self, piece: &ActivePiece) -> Result<(), LockError> {
         let cells = piece.cells();
-        if cells.iter().any(|&(x, y)| self.is_blocked(x, y)) {
+        if cells.iter().any(|&(x, y)| {
+            x < 0 || x >= self.width || y < 0 || y >= self.height || self.is_blocked(x, y)
+        }) {
             return Err(LockError::OutOfBoundsOrOccupied);
         }
         for (x, y) in cells {
@@ -693,6 +696,21 @@ mod tests {
             board.lock_piece(&out),
             Err(LockError::OutOfBoundsOrOccupied)
         );
+    }
+
+    #[test]
+    fn custom_dimensions_bound_locking_and_cell_access() {
+        let mut board = Board::with_dimensions(3, 2);
+        let piece = ActivePiece {
+            kind: TetrominoKind::O,
+            rotation: Rotation::Spawn,
+            x: 1,
+            y: 0,
+        };
+        assert_eq!(board.lock_piece(&piece), Ok(()));
+        assert_eq!(board.cell(2, 1), Some(TetrominoKind::O));
+        assert_eq!(board.cell(3, 1), None);
+        assert!(!board.set(3, 1, Some(TetrominoKind::I)));
     }
 
     #[test]
