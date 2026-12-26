@@ -7,6 +7,8 @@ versioning.
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-26
+
 ### Added
 
 - JSON-backed English and Swedish interface catalogs in `locales/`.
