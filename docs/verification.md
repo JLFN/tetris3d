@@ -138,8 +138,9 @@ the project root on 2026-12-26:
 
 - `cargo fmt --check`: passed.
 - `cargo clippy --offline --all-targets --all-features -- -D warnings`: passed.
-- `cargo test --offline`: 81 tests passed and 0 failed, including CPU canvas
+- `cargo test --offline`: 83 tests passed and 0 failed, including CPU canvas
   smoke tests for the renderer and the title, level-select, play, and pause UI.
+  Exact glyph-orientation and projection-direction regressions are covered.
 - `QA_BASE=c49a2f3 QA_MODEL=mistral-nano bash tests/qa-gate.sh`: passed. The
   fresh qa-evidence/qa-report.md ends with `verdict: overall PASS`.
 - `RUSTDOCFLAGS='-D warnings' cargo doc --offline --no-deps`: passed.
@@ -157,6 +158,29 @@ the project root on 2026-12-26:
   `XOpenDisplayFailed` because X11 authorization was unavailable. No live
   window, keyboard, or screenshot verification was performed for this
   migration; the earlier macroquad screenshots remain historical evidence.
+
+## Phase 10 bitmap orientation fix
+
+The font8x8 0.3.1 source documents the L glyph with bit zero at the left in
+`src/basic.rs:775-786`. The renderer now consumes bits least-significant-bit
+first, and the regression test checks the documented pixels explicitly.
+
+The following checks were run from the project root on 2026-12-26:
+
+- `cargo fmt --check`: passed.
+- `cargo clippy --offline --all-targets --all-features -- -D warnings`: passed.
+- `cargo test --offline`: 83 tests passed and 0 failed.
+- `RUSTDOCFLAGS='-D warnings' cargo doc --offline --no-deps`: passed.
+- `QA_BASE=c49a2f3 QA_MODEL=mistral-nano bash tests/qa-gate.sh`: passed with
+  no new DB functions, API endpoints, or client methods.
+- `osv-mcp map-dependencies --path <project-root>`: 209 packages scanned and
+  the existing RUSTSEC-2026-0192 finding in ttf-parser 0.25.1. The accepted
+  risk remains recorded in docs/security.md.
+- `CARGO_NET_OFFLINE=true bash build/linux/build.sh -p <project-root>`: passed,
+  produced bin/tetris3d, and removed target/.
+- `DISPLAY=:0 TETRIS3D_PROBE_MS=1500 timeout 20 ./bin/tetris3d`: failed with
+  `XOpenDisplayFailed` because X11 authorization was unavailable. No live
+  window or screenshot verification was performed for this fix.
 
 ## Public distribution sanitization
 

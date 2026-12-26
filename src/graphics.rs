@@ -211,7 +211,7 @@ impl Canvas {
             if let Some(rows) = glyph {
                 for (row, bits) in rows.iter().enumerate() {
                     for column in 0..8 {
-                        if bits & (0x80_u8 >> column) != 0 {
+                        if bits & (1_u8 << column) != 0 {
                             self.fill_rect(
                                 cursor + column as f32 * scale,
                                 y + row as f32 * scale,
@@ -310,6 +310,53 @@ mod tests {
         canvas.text("POÄNG ÅÖ", 0.0, 0.0, 16.0, Color::new(1.0, 1.0, 1.0, 1.0));
         assert!(canvas.pixels().iter().any(|pixel| *pixel != 0));
         assert!(text_width("POÄNG", 16.0) > 0.0);
+    }
+
+    #[test]
+    fn bitmap_text_matches_font8x8_l_glyph() {
+        let mut canvas = Canvas::new(8, 8);
+        canvas.text("L", 0.0, 0.0, 8.0, Color::new(1.0, 1.0, 1.0, 1.0));
+
+        // font8x8 0.3.1 src/basic.rs:775-786 documents this L glyph with
+        // bit zero at the left, so the expected pixels are explicit here.
+        let expected_rows = [
+            "####....", ".##.....", ".##.....", ".##.....", ".##...#.", ".##..##.", "#######.",
+            "........",
+        ];
+        for (row, expected_row) in expected_rows.iter().enumerate() {
+            for (column, expected_pixel) in expected_row.bytes().enumerate() {
+                let expected_color = if expected_pixel == b'#' {
+                    0x00ff_ffff_u32
+                } else {
+                    0
+                };
+                assert_eq!(
+                    canvas.pixels()[row * 8 + column],
+                    expected_color,
+                    "unexpected pixel at column {column}, row {row}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn projection_preserves_screen_directions() {
+        let camera = Camera3D {
+            position: vec3(0.0, 0.0, 10.0),
+            target: vec3(0.0, 0.0, 0.0),
+            up: vec3(0.0, 1.0, 0.0),
+            fovy: 1.0,
+            aspect: Some(1.0),
+        };
+        let left = project_point(vec3(-1.0, 0.0, 0.0), &camera, 100, 100);
+        let right = project_point(vec3(1.0, 0.0, 0.0), &camera, 100, 100);
+        let top = project_point(vec3(0.0, 1.0, 0.0), &camera, 100, 100);
+        let bottom = project_point(vec3(0.0, -1.0, 0.0), &camera, 100, 100);
+        let (Some(left), Some(right), Some(top), Some(bottom)) = (left, right, top, bottom) else {
+            panic!("projection should succeed");
+        };
+        assert!(left.screen.x < 50.0 && right.screen.x > 50.0);
+        assert!(top.screen.y < 50.0 && bottom.screen.y > 50.0);
     }
 
     #[test]

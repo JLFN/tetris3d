@@ -27,6 +27,7 @@ versioning.
 
 ### Fixed
 
+- Corrected font8x8 glyph bit order so bitmap text is not horizontally mirrored.
 - Delegated gameplay locking to Board::lock_piece so mixed above-board pieces
   enter GameOver instead of being truncated.
 - Added the release QA gate and fresh PASS evidence for the locking fix.

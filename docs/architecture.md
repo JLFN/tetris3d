@@ -66,9 +66,11 @@ accent colors change.
 
 Defines the safe CPU drawing primitives used by the desktop renderer. Canvas
 owns a row-major 0RGB framebuffer and provides clipped rectangles, lines,
-polygons, alpha blending, and font8x8 bitmap text. Camera3D and project_point
-provide perspective projection without a GPU context. glam supplies the
-vector math, and softbuffer consumes the resulting 0RGB pixels.
+polygons, alpha blending, and font8x8 bitmap text. Glyph bits are consumed
+least-significant-bit first, matching font8x8's documented convention.
+Camera3D and project_point provide perspective projection without a GPU
+context. glam supplies the vector math, and softbuffer consumes the resulting
+0RGB pixels.
 
 ### src/render.rs
 
