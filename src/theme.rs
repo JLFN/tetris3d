@@ -2,10 +2,10 @@
 //!
 //! The rules engine never reads this module. Renderers select a [`Theme`],
 //! derive per-face shading with the light intensities stored here, and draw
-//! the scene using macroquad colors only. Level names are localization keys
+//! the scene using the crate's graphics colors. Level names are localization keys
 //! resolved by the JSON-backed [`crate::i18n::I18n`] module.
 
-use macroquad::prelude::Color;
+use crate::graphics::Color;
 
 use crate::game::LEVEL_COUNT;
 use crate::rules::TetrominoKind;
@@ -317,8 +317,8 @@ pub fn with_alpha(color: Color, alpha: f32) -> Color {
 mod tests {
     use super::{Theme, level_name, mix_color, shade, with_alpha};
     use crate::game::LEVEL_COUNT;
+    use crate::graphics::Color;
     use crate::rules::TetrominoKind;
-    use macroquad::prelude::Color;
 
     fn close(first: f32, second: f32) -> bool {
         (first - second).abs() < 0.000_01

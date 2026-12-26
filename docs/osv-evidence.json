@@ -1,20 +1,8 @@
 {
   "evidence_pack": {
-    "advisories_included": 2,
+    "advisories_included": 1,
     "compliance_note": "This evidence pack documents known vulnerabilities at time of generation. Re-run periodically.",
     "findings": [
-      {
-        "advisories": [
-          {
-            "id": "RUSTSEC-2025-0035",
-            "summary": null
-          }
-        ],
-        "advisories_found": 1,
-        "ecosystem": "crates.io",
-        "installed_version": "0.4.16",
-        "package": "macroquad"
-      },
       {
         "advisories": [
           {
@@ -29,8 +17,8 @@
       }
     ],
     "format": "json",
-    "generated_at": "2026-12-26T12:59:30.176954952+00:00",
-    "packages_in_lockfile": 57,
+    "generated_at": "2026-12-26T14:08:52.385265497+00:00",
+    "packages_in_lockfile": 209,
     "project_path": "<project-root>",
     "sources": [
       "osv.dev",
@@ -40,7 +28,7 @@
     ]
   },
   "provenance": {
-    "generated_at": "2026-12-26T12:59:30.176959145+00:00",
+    "generated_at": "2026-12-26T14:08:52.385268402+00:00",
     "tool": "osv-mcp",
     "version": "1.4.1"
   }

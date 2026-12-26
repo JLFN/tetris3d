@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 pub mod game;
+pub mod graphics;
 pub mod i18n;
 pub mod render;
 pub mod rules;

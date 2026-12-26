@@ -3,12 +3,11 @@
 ## Prerequisites
 
 - Rust 1.100 or newer with Cargo.
-- A desktop environment with X11 (or another macroquad-supported window
-  backend) and OpenGL support.
-- On Linux, the usual macroquad system packages: a C compiler, pkg-config,
-  X11 development headers, and OpenGL development headers. The embedded
-  build/scripts/setup_system.sh helper documents the exact package list used
-  on this machine family.
+- A desktop environment supported by winit and softbuffer, such as X11 or
+  Wayland on Linux, with a working display connection.
+- On Linux, a C compiler and pkg-config toolchain. winit and softbuffer use
+  the desktop's X11 or Wayland connection; OpenGL is not required for the
+  software renderer.
 
 ## Build with the canonical builder
 
@@ -29,8 +28,9 @@ options.
 ./bin/tetris3d
 ```
 
-The window opens at 1280 by 900, is resizable, and uses high DPI and 4x
-multisampling. Keyboard input goes to the focused window.
+The window opens at 1280 by 900 and is resizable. Keyboard input goes to the
+focused window. Rendering uses an owned CPU canvas presented through
+softbuffer.
 
 For a headless or automated launch check, set TETRIS3D_PROBE_MS to a
 millisecond budget:
@@ -39,9 +39,9 @@ millisecond budget:
 TETRIS3D_PROBE_MS=1500 ./bin/tetris3d
 ```
 
-The process exits cleanly after the requested elapsed time when an X11 display
-is available. A display authorization failure is an environment error, not a
-successful launch check.
+The process exits cleanly after the requested elapsed time when a supported
+display is available. A display authorization failure is an environment error,
+not a successful launch check.
 
 ## Controls
 
@@ -72,8 +72,9 @@ in src/i18n.rs; arbitrary external edits are ignored.
 
 ## Troubleshooting
 
-- No window appears: confirm DISPLAY is set and the current user can open an
-  X11 connection. The probe mode reports a clean exit without a display.
+- No window appears: confirm the display environment is set and the current
+  user can open an X11 or Wayland connection. The probe mode reports a clean
+  exit without a display.
 - The release binary is missing: rerun the canonical builder; it creates bin/
   and deletes target/ by design.
 - Offline builds fail to resolve crates: use the local cargo cache with

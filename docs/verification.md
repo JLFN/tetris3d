@@ -129,3 +129,29 @@ authenticity checks and deny.toml.
 - `DISPLAY=:0 TETRIS3D_PROBE_MS=1500 timeout 20 ./bin/tetris3d`: exit 101
   because XOpenDisplay could not obtain X11 authorization. This is not a
   passing live probe, and visual verification remains unperformed.
+
+## Phase 9 software-renderer migration
+
+The Phase 9 migration replaces macroquad with a winit event loop, an owned
+CPU Canvas, and softbuffer presentation. The following checks were run from
+the project root on 2026-12-26:
+
+- `cargo fmt --check`: passed.
+- `cargo clippy --offline --all-targets --all-features -- -D warnings`: passed.
+- `cargo test --offline`: 80 tests passed and 0 failed, including CPU canvas
+  smoke tests for the renderer and the title, level-select, play, and pause UI.
+- `RUSTDOCFLAGS='-D warnings' cargo doc --offline --no-deps`: passed.
+- `osv-mcp map-dependencies --path /data/tetris`: 209 packages scanned and
+  one finding, RUSTSEC-2026-0192 in ttf-parser 0.25.1. The finding and its
+  accepted-risk reasoning are recorded in docs/security.md.
+- `cargo audit`: exited 0 with the same single unmaintained advisory warning.
+- `cargo deny check licenses`, `cargo deny check sources`, and
+  `cargo deny check bans`: passed after explicitly allowing the newly
+  observed license identifiers. The complete cargo-deny check still fails on
+  RUSTSEC-2026-0192; no advisory was ignored.
+- `CARGO_NET_OFFLINE=true bash build/linux/build.sh -p /data/tetris`: passed,
+  produced bin/tetris3d, and removed target/.
+- `DISPLAY=:0 TETRIS3D_PROBE_MS=1500 timeout 20 ./bin/tetris3d`: failed with
+  `XOpenDisplayFailed` because X11 authorization was unavailable. No live
+  window, keyboard, or screenshot verification was performed for this
+  migration; the earlier macroquad screenshots remain historical evidence.

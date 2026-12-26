@@ -1,15 +1,11 @@
 //! Three-dimensional presentation for the Tetris playfield.
 //!
 //! The renderer consumes the rules and game APIs without owning any game
-//! state. Every frame is drawn from immutable game queries: locked board
-//! cells, the active falling piece, and its ghost landing position.
-//!
-//! World axes: columns map to X, rows map to Y with positive Y upward, and
-//! the camera sits on the positive Z side looking toward the well.
-
-use macroquad::prelude::*;
+//! state. It projects world-space cubes into an owned CPU canvas, keeping the
+//! rules engine independent of windowing and graphics dependencies.
 
 use crate::game::Game;
+use crate::graphics::{Camera3D, Canvas, Color, Vec2, Vec3, project_point, vec3};
 use crate::rules::{ActivePiece, BOARD_HEIGHT, BOARD_WIDTH, Coord};
 use crate::theme::{Theme, mix_color, shade, with_alpha};
 
@@ -25,9 +21,6 @@ pub const MAX_SHAKE_AMPLITUDE: f32 = 0.36;
 /// Short-lived visual effects layered over the 3D scene.
 ///
 /// The effect state is purely visual and never feeds back into the rules.
-/// Line clears record the cleared row indices for expanding beams and sparks,
-/// and both line clears and hard drops start a decaying camera shake whose
-/// amplitude stays bounded by [`MAX_SHAKE_AMPLITUDE`].
 #[derive(Clone, Debug, Default)]
 pub struct Effects {
     burst_rows: Vec<i32>,
@@ -55,8 +48,6 @@ impl Effects {
     }
 
     /// Start a subtle camera shake for a hard drop of `cells` rows.
-    ///
-    /// A zero-cell drop is ignored because the piece locked on contact.
     pub fn trigger_hard_drop(&mut self, cells: u32) {
         if cells == 0 {
             return;
@@ -128,40 +119,18 @@ pub const CUBE_SIZE: f32 = 0.90;
 /// Depth of a solid cube along Z.
 pub const CUBE_DEPTH: f32 = 0.84;
 
-/// Z coordinate of the back panel of the well.
 const WELL_BACK_Z: f32 = -0.82;
-
-/// Z coordinate of the grid lines drawn inside the well.
 const GRID_Z: f32 = -0.74;
-
-/// Y coordinate of the horizontal floor plane below the pedestal.
 const FLOOR_Y: f32 = -13.30;
-
-/// Field of view in degrees for the perspective camera.
 const CAMERA_FOVY_DEGREES: f32 = 42.0;
-
-/// Vertical center of the camera target, slightly below the board center.
 const CAMERA_TARGET_Y: f32 = -1.05;
-
-/// Base camera distance from the target along Z.
 const CAMERA_BASE_Z: f32 = 33.0;
-
-/// Left inner pad of the well in world X coordinates.
 const WELL_LEFT: f32 = -5.0;
-
-/// Right inner pad of the well in world X coordinates.
 const WELL_RIGHT: f32 = 5.0;
-
-/// Bottom inner pad of the well in world Y coordinates.
 const WELL_BOTTOM: f32 = -10.0;
-
-/// Top inner pad of the well in world Y coordinates.
 const WELL_TOP: f32 = 10.0;
 
 /// World-space center of a board cell on the well plane.
-///
-/// Column zero centers at X = -4.5 and column nine at X = 4.5. Row zero
-/// centers at Y = 9.5 and row nineteen at Y = -9.5.
 pub fn cell_center(column: i32, row: i32) -> Vec3 {
     let x = (column as f32 + 0.5 - BOARD_WIDTH as f32 * 0.5) * CELL_SIZE;
     let y = (BOARD_HEIGHT as f32 * 0.5 - 0.5 - row as f32) * CELL_SIZE;
@@ -191,20 +160,15 @@ pub fn ghost_cells(ghost: ActivePiece, active: Option<ActivePiece>) -> Vec<Coord
         .collect()
 }
 
-/// Normalized direction pointing from the scene toward the warm key light.
 fn key_light_direction() -> Vec3 {
     vec3(-0.35, 0.85, 0.40).normalize()
 }
 
-/// Normalized direction pointing from the scene toward the cool fill light.
 fn fill_light_direction() -> Vec3 {
     vec3(0.72, -0.10, 0.68).normalize()
 }
 
 /// Luminance multiplier for a surface facing `normal`.
-///
-/// Combines the ambient term with positive key and fill contributions from
-/// the supplied theme, mirroring a simple two-light studio rig.
 pub fn face_light_factor(theme: &Theme, normal: Vec3) -> f32 {
     let key = normal.dot(key_light_direction()).max(0.0) * theme.key_strength;
     let fill = normal.dot(fill_light_direction()).max(0.0) * theme.fill_strength;
@@ -212,9 +176,6 @@ pub fn face_light_factor(theme: &Theme, normal: Vec3) -> f32 {
 }
 
 /// Perspective camera with a subtle slow drift across position and aim.
-///
-/// The aspect ratio is clamped to a sane range and narrow windows pull the
-/// camera farther back so the framed well remains inside the viewport.
 pub fn camera_for_time(elapsed: f32, aspect: f32) -> Camera3D {
     let aspect = aspect.clamp(0.5, 3.0);
     let zoom = (1.25 / aspect).clamp(1.0, 1.6);
@@ -230,11 +191,6 @@ pub fn camera_for_time(elapsed: f32, aspect: f32) -> Camera3D {
         up: vec3(0.0, 1.0, 0.0),
         fovy: CAMERA_FOVY_DEGREES.to_radians(),
         aspect: Some(aspect),
-        projection: Projection::Perspective,
-        render_target: None,
-        viewport: None,
-        z_near: 0.1,
-        z_far: 160.0,
     }
 }
 
@@ -255,58 +211,62 @@ impl Renderer {
         &self.theme
     }
 
-    /// Draw one complete frame of the game world.
-    ///
-    /// The renderer selects the palette for the game's current level, clears
-    /// the background, installs its perspective camera with any active soft
-    /// shake, draws the layered scene, playfield, and effect bursts, and
-    /// restores the default screen camera before returning.
-    pub fn draw(&mut self, game: &Game, elapsed: f32, effects: &Effects) {
+    /// Draw one complete frame of the game world into `canvas`.
+    pub fn draw(&mut self, canvas: &mut Canvas, game: &Game, elapsed: f32, effects: &Effects) {
         self.theme = Theme::for_level(game.level());
-        clear_background(self.theme.backdrop_top);
-        let aspect = (screen_width() / screen_height().max(1.0)).clamp(0.5, 3.0);
+        canvas.clear(self.theme.backdrop_top);
+        let aspect = (canvas.width() as f32 / canvas.height().max(1) as f32).clamp(0.5, 3.0);
         let mut camera = camera_for_time(elapsed, aspect);
         let shake = effects.shake_offset(elapsed);
         camera.position += shake;
         camera.target += shake * 0.35;
-        set_camera(&camera);
 
-        self.draw_backdrop();
-        self.draw_floor();
-        self.draw_architecture(elapsed);
-        self.draw_haze();
-        self.draw_pedestal();
-        self.draw_well();
-        self.draw_frame(elapsed);
-        self.draw_board(game);
-        self.draw_ghost(game);
-        self.draw_active(game);
-        self.draw_line_bursts(effects);
-
-        set_default_camera();
+        self.draw_backdrop(canvas);
+        self.draw_floor(canvas, &camera);
+        self.draw_architecture(canvas, &camera, elapsed);
+        self.draw_pedestal(canvas, &camera);
+        self.draw_well(canvas, &camera);
+        self.draw_frame(canvas, &camera, elapsed);
+        self.draw_board(canvas, &camera, game);
+        self.draw_ghost(canvas, &camera, game);
+        self.draw_active(canvas, &camera, game);
+        self.draw_line_bursts(canvas, &camera, effects);
     }
 
-    fn draw_backdrop(&self) {
-        self.draw_vertical_gradient(
-            vec3(-28.0, -20.0, -9.5),
-            vec2(56.0, 40.0),
-            self.theme.backdrop_bottom,
-            self.theme.backdrop_top,
-            36,
-        );
+    fn draw_backdrop(&self, canvas: &mut Canvas) {
+        let bands = 36;
+        let band_height = canvas.height() as f32 / bands as f32;
+        for band in 0..bands {
+            let amount = (band as f32 + 0.5) / bands as f32;
+            let color = mix_color(self.theme.backdrop_bottom, self.theme.backdrop_top, amount);
+            canvas.fill_rect(
+                0.0,
+                band as f32 * band_height,
+                canvas.width() as f32,
+                band_height + 1.0,
+                color,
+            );
+        }
     }
 
-    fn draw_floor(&self) {
-        draw_plane(
-            vec3(0.0, FLOOR_Y, -4.0),
-            vec2(48.0, 44.0),
-            None,
+    fn draw_floor(&self, canvas: &mut Canvas, camera: &Camera3D) {
+        self.draw_quad(
+            canvas,
+            camera,
+            &[
+                vec3(-24.0, FLOOR_Y, -18.0),
+                vec3(24.0, FLOOR_Y, -18.0),
+                vec3(24.0, FLOOR_Y, 18.0),
+                vec3(-24.0, FLOOR_Y, 18.0),
+            ],
             self.theme.floor,
         );
         let line_color = with_alpha(self.theme.architecture_edge, 0.16);
         for index in 0..9 {
             let z = -16.0 + index as f32 * 5.0;
-            draw_line_3d(
+            self.draw_line(
+                canvas,
+                camera,
                 vec3(-22.0, FLOOR_Y + 0.01, z),
                 vec3(22.0, FLOOR_Y + 0.01, z),
                 line_color,
@@ -314,7 +274,9 @@ impl Renderer {
         }
         for index in 0..9 {
             let x = -16.0 + index as f32 * 4.0;
-            draw_line_3d(
+            self.draw_line(
+                canvas,
+                camera,
                 vec3(x, FLOOR_Y + 0.01, -18.0),
                 vec3(x, FLOOR_Y + 0.01, 18.0),
                 line_color,
@@ -322,7 +284,7 @@ impl Renderer {
         }
     }
 
-    fn draw_architecture(&self, elapsed: f32) {
+    fn draw_architecture(&self, canvas: &mut Canvas, camera: &Camera3D, elapsed: f32) {
         let columns = [
             (-13.6_f32, 1.9_f32, -6.2_f32, 0.0_f32),
             (-9.4_f32, 1.25_f32, -4.7_f32, 1.3_f32),
@@ -330,7 +292,9 @@ impl Renderer {
             (13.6_f32, 1.9_f32, -6.2_f32, 3.9_f32),
         ];
         for (x, width, z, phase) in columns {
-            self.draw_shaded_box(
+            self.draw_box(
+                canvas,
+                camera,
                 vec3(x, 2.5, z),
                 vec3(width, 31.0, 1.5),
                 self.theme.architecture_dark,
@@ -344,13 +308,17 @@ impl Renderer {
             );
             let inward = -x.signum();
             let strip_x = x + inward * (width * 0.5 - 0.16);
-            self.draw_shaded_box(
+            self.draw_box(
+                canvas,
+                camera,
                 vec3(strip_x, 2.5, z + 0.78),
                 vec3(0.11, 27.0, 0.08),
                 strip_color,
                 1.0,
             );
-            self.draw_shaded_box(
+            self.draw_box(
+                canvas,
+                camera,
                 vec3(x, 16.2, z + 0.76),
                 vec3(width + 0.12, 0.16, 0.10),
                 mix_color(self.theme.architecture_edge, strip_color, 0.5),
@@ -359,50 +327,42 @@ impl Renderer {
         }
     }
 
-    fn draw_haze(&self) {
-        let haze = self.theme.backdrop_haze;
-        draw_affine_parallelogram(
-            vec3(-9.5, -13.0, -3.4),
-            vec3(19.0, 0.0, 0.0),
-            vec3(0.0, 27.0, 0.0),
-            None,
-            with_alpha(haze, 0.07),
-        );
-        draw_affine_parallelogram(
-            vec3(-7.4, -11.8, -2.9),
-            vec3(14.8, 0.0, 0.0),
-            vec3(0.0, 24.2, 0.0),
-            None,
-            with_alpha(haze, 0.06),
-        );
-    }
-
-    fn draw_pedestal(&self) {
-        self.draw_shaded_box(
+    fn draw_pedestal(&self, canvas: &mut Canvas, camera: &Camera3D) {
+        self.draw_box(
+            canvas,
+            camera,
             vec3(0.0, -11.30, 0.0),
             vec3(8.8, 0.80, 2.9),
             self.theme.pedestal_mid,
             1.0,
         );
-        self.draw_shaded_box(
+        self.draw_box(
+            canvas,
+            camera,
             vec3(0.0, -12.00, 0.15),
             vec3(11.4, 0.90, 3.9),
             self.theme.pedestal_top,
             1.0,
         );
-        self.draw_shaded_box(
+        self.draw_box(
+            canvas,
+            camera,
             vec3(0.0, -12.75, 0.25),
             vec3(14.2, 1.10, 4.7),
             self.theme.pedestal_dark,
             1.0,
         );
-        self.draw_shaded_box(
+        self.draw_box(
+            canvas,
+            camera,
             vec3(0.0, -11.30, 1.50),
             vec3(8.2, 0.09, 0.08),
             self.theme.pedestal_trim,
             1.0,
         );
-        self.draw_shaded_box(
+        self.draw_box(
+            canvas,
+            camera,
             vec3(0.0, -12.55, 2.65),
             vec3(13.6, 0.11, 0.08),
             self.theme.pedestal_trim,
@@ -410,135 +370,163 @@ impl Renderer {
         );
     }
 
-    fn draw_well(&self) {
-        self.draw_vertical_gradient(
-            vec3(WELL_LEFT, WELL_BOTTOM, WELL_BACK_Z),
-            vec2(WELL_RIGHT - WELL_LEFT, WELL_TOP - WELL_BOTTOM),
+    fn draw_well(&self, canvas: &mut Canvas, camera: &Camera3D) {
+        self.draw_quad(
+            canvas,
+            camera,
+            &[
+                vec3(WELL_LEFT, WELL_BOTTOM, WELL_BACK_Z),
+                vec3(WELL_RIGHT, WELL_BOTTOM, WELL_BACK_Z),
+                vec3(WELL_RIGHT, WELL_TOP, WELL_BACK_Z),
+                vec3(WELL_LEFT, WELL_TOP, WELL_BACK_Z),
+            ],
             self.theme.well_back_bottom,
-            self.theme.well_back_top,
-            28,
         );
-        let grid = self.theme.grid_line;
         for column in 0..=BOARD_WIDTH {
             let x = WELL_LEFT + column as f32 * CELL_SIZE;
-            draw_line_3d(
+            self.draw_line(
+                canvas,
+                camera,
                 vec3(x, WELL_BOTTOM, GRID_Z),
                 vec3(x, WELL_TOP, GRID_Z),
-                grid,
+                self.theme.grid_line,
             );
         }
         for row in 0..=BOARD_HEIGHT {
             let y = WELL_TOP - row as f32 * CELL_SIZE;
-            draw_line_3d(
+            self.draw_line(
+                canvas,
+                camera,
                 vec3(WELL_LEFT, y, GRID_Z),
                 vec3(WELL_RIGHT, y, GRID_Z),
-                grid,
+                self.theme.grid_line,
             );
         }
     }
 
-    fn draw_frame(&self, elapsed: f32) {
+    fn draw_frame(&self, canvas: &mut Canvas, camera: &Camera3D, elapsed: f32) {
         let glow = 0.82 + 0.18 * (elapsed * 0.7).sin();
         let accent = with_alpha(self.theme.frame_accent, glow);
         for side in [-1.0_f32, 1.0_f32] {
             let pillar_x = side * 5.42;
-            self.draw_shaded_box(
+            self.draw_box(
+                canvas,
+                camera,
                 vec3(pillar_x, 0.0, -0.05),
                 vec3(0.84, 20.4, 1.55),
                 self.theme.frame_mid,
                 1.0,
             );
-            self.draw_shaded_box(
+            self.draw_box(
+                canvas,
+                camera,
                 vec3(side * 5.82, 0.0, 0.74),
                 vec3(0.12, 20.4, 0.08),
                 self.theme.frame_dark,
                 1.0,
             );
-            self.draw_shaded_box(
+            self.draw_box(
+                canvas,
+                camera,
                 vec3(side * 4.98, 0.0, 0.76),
                 vec3(0.08, 19.6, 0.07),
                 accent,
                 1.0,
             );
-            self.draw_shaded_box(
+            self.draw_box(
+                canvas,
+                camera,
                 vec3(pillar_x, 10.45, -0.05),
                 vec3(1.18, 0.55, 1.88),
                 self.theme.frame_light,
                 1.0,
             );
-            self.draw_shaded_box(
+            self.draw_box(
+                canvas,
+                camera,
                 vec3(pillar_x, -10.45, -0.05),
                 vec3(1.18, 0.55, 1.88),
                 self.theme.frame_light,
                 1.0,
             );
         }
-        self.draw_shaded_box(
+        self.draw_box(
+            canvas,
+            camera,
             vec3(0.0, 10.36, -0.15),
             vec3(11.2, 0.62, 1.55),
             self.theme.frame_mid,
             1.0,
         );
-        self.draw_shaded_box(vec3(0.0, 10.52, 0.66), vec3(10.3, 0.08, 0.08), accent, 1.0);
-        self.draw_shaded_box(
+        self.draw_box(
+            canvas,
+            camera,
+            vec3(0.0, 10.52, 0.66),
+            vec3(10.3, 0.08, 0.08),
+            accent,
+            1.0,
+        );
+        self.draw_box(
+            canvas,
+            camera,
             vec3(0.0, -10.55, -0.05),
             vec3(11.9, 1.10, 2.10),
             self.theme.frame_mid,
             1.0,
         );
-        self.draw_shaded_box(vec3(0.0, -10.24, 1.04), vec3(10.8, 0.10, 0.08), accent, 1.0);
+        self.draw_box(
+            canvas,
+            camera,
+            vec3(0.0, -10.24, 1.04),
+            vec3(10.8, 0.10, 0.08),
+            accent,
+            1.0,
+        );
     }
 
-    fn draw_board(&self, game: &Game) {
+    fn draw_board(&self, canvas: &mut Canvas, camera: &Camera3D, game: &Game) {
         let board = game.board();
         for row in 0..BOARD_HEIGHT {
             for column in 0..BOARD_WIDTH {
                 if let Some(kind) = board.cell(column, row) {
-                    let center = cell_center(column, row);
                     let base = self.theme.piece_color(kind);
-                    self.draw_beveled_cube(center, base, 1.0);
+                    self.draw_cube(canvas, camera, cell_center(column, row), base, 1.0, 1.0);
                 }
             }
         }
     }
 
-    fn draw_ghost(&self, game: &Game) {
+    fn draw_ghost(&self, canvas: &mut Canvas, camera: &Camera3D, game: &Game) {
         let Some(ghost) = game.ghost_piece() else {
             return;
         };
         let active = game.active_piece();
         let base = self.theme.piece_color(ghost.kind);
         for (column, row) in ghost_cells(ghost, active) {
-            let center = cell_center(column, row);
-            let size = vec3(CUBE_SIZE * 0.93, CUBE_SIZE * 0.93, CUBE_DEPTH * 0.93);
-            self.draw_shaded_box(center, size, base, self.theme.ghost_alpha);
-            let edge = with_alpha(
-                mix_color(base, Color::new(1.0, 1.0, 1.0, 1.0), 0.25),
-                self.theme.ghost_edge_alpha,
-            );
-            draw_cube_wires(
-                center,
-                vec3(CUBE_SIZE * 0.95, CUBE_SIZE * 0.95, CUBE_DEPTH * 0.95),
-                edge,
+            self.draw_cube(
+                canvas,
+                camera,
+                cell_center(column, row),
+                base,
+                self.theme.ghost_alpha,
+                0.93,
             );
         }
     }
 
-    fn draw_active(&self, game: &Game) {
+    fn draw_active(&self, canvas: &mut Canvas, camera: &Camera3D, game: &Game) {
         let Some(active) = game.active_piece() else {
             return;
         };
         let base = self.theme.piece_color(active.kind);
         for (column, row) in active.cells() {
-            if !is_visible_cell(column, row) {
-                continue;
+            if is_visible_cell(column, row) {
+                self.draw_cube(canvas, camera, cell_center(column, row), base, 1.0, 1.05);
             }
-            let center = cell_center(column, row);
-            self.draw_beveled_cube(center, base, 1.05);
         }
     }
 
-    fn draw_line_bursts(&self, effects: &Effects) {
+    fn draw_line_bursts(&self, canvas: &mut Canvas, camera: &Camera3D, effects: &Effects) {
         let strength = effects.burst_strength();
         if strength <= 0.0 {
             return;
@@ -553,251 +541,191 @@ impl Renderer {
                 continue;
             }
             let y = cell_center(0, row).y;
-            let glow_height = 1.5 + life * 1.2;
-            draw_affine_parallelogram(
-                vec3(-half_width, y - glow_height * 0.5, 0.78),
-                vec3(half_width * 2.0, 0.0, 0.0),
-                vec3(0.0, glow_height, 0.0),
-                None,
+            self.draw_quad(
+                canvas,
+                camera,
+                &[
+                    vec3(-half_width, y - 1.0, 0.78),
+                    vec3(half_width, y - 1.0, 0.78),
+                    vec3(half_width, y + 1.0, 0.78),
+                    vec3(-half_width, y + 1.0, 0.78),
+                ],
                 with_alpha(accent, strength * 0.20),
             );
-            let beam_height = 0.10 + 0.85 * strength * strength;
-            let beam_width = half_width * 2.0 * (0.55 + 0.45 * life.sqrt());
-            draw_affine_parallelogram(
-                vec3(-beam_width * 0.5, y - beam_height * 0.5, 0.94),
-                vec3(beam_width, 0.0, 0.0),
-                vec3(0.0, beam_height, 0.0),
-                None,
+            self.draw_quad(
+                canvas,
+                camera,
+                &[
+                    vec3(-half_width, y - 0.15, 0.94),
+                    vec3(half_width, y - 0.15, 0.94),
+                    vec3(half_width, y + 0.15, 0.94),
+                    vec3(-half_width, y + 0.15, 0.94),
+                ],
                 with_alpha(core, strength * 0.85),
             );
-            let streak = 0.9 + life * 2.4;
-            let streak_height = 0.06 + 0.04 * strength;
-            for direction in [-1.0_f32, 1.0_f32] {
-                let streak_y = y + direction * streak;
-                draw_affine_parallelogram(
-                    vec3(-half_width * 0.85, streak_y - streak_height * 0.5, 1.02),
-                    vec3(half_width * 1.7, 0.0, 0.0),
-                    vec3(0.0, streak_height, 0.0),
-                    None,
-                    with_alpha(core, strength * 0.55),
-                );
-            }
-            let spark_size = 0.10 + 0.16 * strength;
             for spark in 0..14_u32 {
                 let angle = spark as f32 * 1.7 + row as f32 * 0.37;
                 let distance = life * (2.2 + (spark % 5) as f32 * 0.55);
                 let dx = (angle.cos() * distance * 2.4).clamp(-half_width, half_width);
                 let dy = angle.sin() * distance * 0.55 - life * life * 0.8;
-                let size = spark_size * (0.6 + 0.4 * ((spark % 3) as f32 / 2.0));
-                draw_affine_parallelogram(
-                    vec3(dx - size * 0.5, y + dy - size * 0.5, 1.08),
-                    vec3(size, 0.0, 0.0),
-                    vec3(0.0, size, 0.0),
-                    None,
+                let size = 0.10 + 0.16 * strength;
+                self.draw_quad(
+                    canvas,
+                    camera,
+                    &[
+                        vec3(dx - size, y + dy - size, 1.08),
+                        vec3(dx + size, y + dy - size, 1.08),
+                        vec3(dx + size, y + dy + size, 1.08),
+                        vec3(dx - size, y + dy + size, 1.08),
+                    ],
                     with_alpha(mix_color(accent, white, 0.45), strength * 0.85),
                 );
             }
         }
     }
 
-    fn draw_vertical_gradient(
+    fn draw_cube(
         &self,
-        origin: Vec3,
-        size: Vec2,
-        bottom_color: Color,
-        top_color: Color,
-        bands: usize,
+        canvas: &mut Canvas,
+        camera: &Camera3D,
+        center: Vec3,
+        base: Color,
+        alpha: f32,
+        emphasis: f32,
     ) {
-        let bands = bands.max(1);
-        let overlap = 0.004;
-        for band in 0..bands {
-            let t0 = band as f32 / bands as f32;
-            let t1 = (band + 1) as f32 / bands as f32;
-            let y0 = origin.y + size.y * t0;
-            let y1 = origin.y + size.y * t1;
-            let color = mix_color(bottom_color, top_color, (t0 + t1) * 0.5);
-            draw_affine_parallelogram(
-                vec3(origin.x, y0 - overlap, origin.z),
-                vec3(size.x, 0.0, 0.0),
-                vec3(0.0, (y1 - y0) + overlap * 2.0, 0.0),
-                None,
-                color,
-            );
-        }
-    }
-
-    fn draw_shaded_box(&self, center: Vec3, size: Vec3, base: Color, alpha: f32) {
-        let half = size * 0.5;
-        let faces = [
-            (
-                vec3(0.0, 0.0, 1.0),
-                vec3(-half.x, -half.y, half.z),
-                vec3(size.x, 0.0, 0.0),
-                vec3(0.0, size.y, 0.0),
-            ),
-            (
-                vec3(0.0, 0.0, -1.0),
-                vec3(half.x, -half.y, -half.z),
-                vec3(-size.x, 0.0, 0.0),
-                vec3(0.0, size.y, 0.0),
-            ),
-            (
-                vec3(1.0, 0.0, 0.0),
-                vec3(half.x, -half.y, half.z),
-                vec3(0.0, 0.0, -size.z),
-                vec3(0.0, size.y, 0.0),
-            ),
-            (
-                vec3(-1.0, 0.0, 0.0),
-                vec3(-half.x, -half.y, -half.z),
-                vec3(0.0, 0.0, size.z),
-                vec3(0.0, size.y, 0.0),
-            ),
-            (
-                vec3(0.0, 1.0, 0.0),
-                vec3(-half.x, half.y, half.z),
-                vec3(size.x, 0.0, 0.0),
-                vec3(0.0, 0.0, -size.z),
-            ),
-            (
-                vec3(0.0, -1.0, 0.0),
-                vec3(-half.x, -half.y, -half.z),
-                vec3(size.x, 0.0, 0.0),
-                vec3(0.0, 0.0, size.z),
-            ),
-        ];
-        for (normal, corner, edge_one, edge_two) in faces {
-            let factor = face_light_factor(&self.theme, normal);
-            let lit = shade(base, factor);
-            let color = with_alpha(lit, lit.a * alpha);
-            draw_affine_parallelogram(center + corner, edge_one, edge_two, None, color);
-        }
-    }
-
-    fn draw_beveled_cube(&self, center: Vec3, base: Color, emphasis: f32) {
         let size = vec3(CUBE_SIZE, CUBE_SIZE, CUBE_DEPTH);
         let tint = shade(base, emphasis);
-        self.draw_shaded_box(center, size, tint, 1.0);
-
-        let hx = CUBE_SIZE * 0.5;
-        let hy = CUBE_SIZE * 0.5;
-        let hz = CUBE_DEPTH * 0.5;
-        let bevel = 0.075;
-        let inner_x = hx - bevel;
-        let inner_y = hy - bevel;
-        let front_z = center.z + hz + 0.004;
-
-        let white = Color::new(1.0, 1.0, 1.0, 1.0);
-        let top_light = mix_color(
-            shade(tint, face_light_factor(&self.theme, vec3(0.0, 1.0, 0.0))),
-            white,
-            self.theme.highlight_mix + 0.18,
-        );
-        let left_light = mix_color(
-            shade(tint, face_light_factor(&self.theme, vec3(-1.0, 0.0, 0.0))),
-            white,
-            self.theme.highlight_mix * 0.55,
-        );
-        let right_dark = shade(tint, self.theme.shadow_scale);
-        let bottom_dark = shade(tint, self.theme.shadow_scale * 0.82);
-
-        draw_affine_parallelogram(
-            vec3(center.x - hx, center.y + inner_y, front_z),
-            vec3(CUBE_SIZE, 0.0, 0.0),
-            vec3(0.0, bevel, 0.0),
-            None,
-            top_light,
-        );
-        draw_affine_parallelogram(
-            vec3(center.x - hx, center.y - hy, front_z),
-            vec3(CUBE_SIZE, 0.0, 0.0),
-            vec3(0.0, bevel, 0.0),
-            None,
-            bottom_dark,
-        );
-        draw_affine_parallelogram(
-            vec3(center.x - hx, center.y - inner_y, front_z),
-            vec3(bevel, 0.0, 0.0),
-            vec3(0.0, inner_y * 2.0, 0.0),
-            None,
-            left_light,
-        );
-        draw_affine_parallelogram(
-            vec3(center.x + inner_x, center.y - inner_y, front_z),
-            vec3(bevel, 0.0, 0.0),
-            vec3(0.0, inner_y * 2.0, 0.0),
-            None,
-            right_dark,
-        );
-
-        let front_lit = shade(tint, face_light_factor(&self.theme, vec3(0.0, 0.0, 1.0)));
-        let panel = mix_color(front_lit, white, self.theme.highlight_mix * 0.35);
-        let panel_z = front_z + 0.004;
-        draw_affine_parallelogram(
-            vec3(center.x - inner_x, center.y - inner_y, panel_z),
-            vec3(inner_x * 2.0, 0.0, 0.0),
-            vec3(0.0, inner_y * 2.0, 0.0),
-            None,
-            panel,
-        );
-        draw_affine_parallelogram(
-            vec3(
-                center.x - inner_x + 0.03,
-                center.y + inner_y - 0.15,
-                panel_z + 0.004,
+        self.draw_box(canvas, camera, center, size, tint, alpha);
+        let front_z = center.z + CUBE_DEPTH * 0.5 + 0.004;
+        let inset = 0.08;
+        self.draw_quad(
+            canvas,
+            camera,
+            &[
+                vec3(
+                    center.x - CUBE_SIZE * 0.5 + inset,
+                    center.y - CUBE_SIZE * 0.5 + inset,
+                    front_z,
+                ),
+                vec3(
+                    center.x + CUBE_SIZE * 0.5 - inset,
+                    center.y - CUBE_SIZE * 0.5 + inset,
+                    front_z,
+                ),
+                vec3(
+                    center.x + CUBE_SIZE * 0.5 - inset,
+                    center.y + CUBE_SIZE * 0.5 - inset,
+                    front_z,
+                ),
+                vec3(
+                    center.x - CUBE_SIZE * 0.5 + inset,
+                    center.y + CUBE_SIZE * 0.5 - inset,
+                    front_z,
+                ),
+            ],
+            mix_color(
+                tint,
+                Color::new(1.0, 1.0, 1.0, 1.0),
+                self.theme.highlight_mix * 0.35,
             ),
-            vec3(inner_x * 2.0 - 0.06, 0.0, 0.0),
-            vec3(0.0, 0.06, 0.0),
-            None,
-            with_alpha(white, 0.20),
         );
+    }
 
-        let top_face = mix_color(
-            shade(tint, face_light_factor(&self.theme, vec3(0.0, 1.0, 0.0))),
-            white,
-            self.theme.highlight_mix * 0.30,
-        );
-        draw_affine_parallelogram(
-            vec3(
-                center.x - inner_x,
-                center.y + hy + 0.004,
-                center.z + hz - bevel,
-            ),
-            vec3(inner_x * 2.0, 0.0, 0.0),
-            vec3(0.0, 0.0, -(hz - bevel) * 2.0),
-            None,
-            top_face,
-        );
+    fn draw_box(
+        &self,
+        canvas: &mut Canvas,
+        camera: &Camera3D,
+        center: Vec3,
+        size: Vec3,
+        base: Color,
+        alpha: f32,
+    ) {
+        let half = size * 0.5;
+        let vertices = [
+            center + vec3(-half.x, -half.y, half.z),
+            center + vec3(half.x, -half.y, half.z),
+            center + vec3(half.x, half.y, half.z),
+            center + vec3(-half.x, half.y, half.z),
+            center + vec3(-half.x, -half.y, -half.z),
+            center + vec3(half.x, -half.y, -half.z),
+            center + vec3(half.x, half.y, -half.z),
+            center + vec3(-half.x, half.y, -half.z),
+        ];
+        let faces = [
+            ([0, 1, 2, 3], vec3(0.0, 0.0, 1.0)),
+            ([4, 7, 6, 5], vec3(0.0, 0.0, -1.0)),
+            ([1, 5, 6, 2], vec3(1.0, 0.0, 0.0)),
+            ([4, 0, 3, 7], vec3(-1.0, 0.0, 0.0)),
+            ([3, 2, 6, 7], vec3(0.0, 1.0, 0.0)),
+            ([4, 5, 1, 0], vec3(0.0, -1.0, 0.0)),
+        ];
+        let forward = (camera.target - camera.position).normalize();
+        let mut ordered = Vec::with_capacity(faces.len());
+        for (indices, normal) in faces {
+            let depth = indices
+                .iter()
+                .map(|index| (vertices[*index] - camera.position).dot(forward))
+                .sum::<f32>()
+                / 4.0;
+            ordered.push((depth, indices, normal));
+        }
+        ordered.sort_by(|first, second| second.0.total_cmp(&first.0));
+        for (_, indices, normal) in ordered {
+            let projected = indices
+                .iter()
+                .map(|index| {
+                    project_point(vertices[*index], camera, canvas.width(), canvas.height())
+                        .map(|point| point.screen)
+                })
+                .collect::<Option<Vec<Vec2>>>();
+            if let Some(points) = projected {
+                let factor = face_light_factor(&self.theme, normal);
+                let lit = shade(base, factor);
+                canvas.fill_polygon(&points, with_alpha(lit, lit.a * alpha));
+            }
+        }
+    }
 
-        let right_face = mix_color(
-            shade(tint, face_light_factor(&self.theme, vec3(1.0, 0.0, 0.0))),
-            white,
-            self.theme.highlight_mix * 0.18,
-        );
-        draw_affine_parallelogram(
-            vec3(
-                center.x + hx + 0.004,
-                center.y - inner_y,
-                center.z + hz - bevel,
-            ),
-            vec3(0.0, inner_y * 2.0, 0.0),
-            vec3(0.0, 0.0, -(hz - bevel) * 2.0),
-            None,
-            right_face,
-        );
+    fn draw_quad(&self, canvas: &mut Canvas, camera: &Camera3D, points: &[Vec3; 4], color: Color) {
+        let projected = points
+            .iter()
+            .map(|point| {
+                project_point(*point, camera, canvas.width(), canvas.height())
+                    .map(|projected| projected.screen)
+            })
+            .collect::<Option<Vec<Vec2>>>();
+        if let Some(points) = projected {
+            canvas.fill_polygon(&points, color);
+        }
+    }
+
+    fn draw_line(
+        &self,
+        canvas: &mut Canvas,
+        camera: &Camera3D,
+        start: Vec3,
+        end: Vec3,
+        color: Color,
+    ) {
+        let first = project_point(start, camera, canvas.width(), canvas.height());
+        let second = project_point(end, camera, canvas.width(), canvas.height());
+        if let (Some(first), Some(second)) = (first, second) {
+            canvas.line(first.screen, second.screen, color);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        CAMERA_BASE_Z, CELL_SIZE, Effects, LINE_BURST_DURATION, MAX_SHAKE_AMPLITUDE,
+        CAMERA_BASE_Z, CELL_SIZE, Effects, LINE_BURST_DURATION, MAX_SHAKE_AMPLITUDE, Renderer,
         SHAKE_DURATION, camera_for_time, cell_center, face_light_factor, ghost_cells,
         is_visible_cell,
     };
+    use crate::game::Game;
+    use crate::graphics::{Canvas, vec3};
     use crate::rules::{ActivePiece, TetrominoKind};
     use crate::theme::Theme;
-    use macroquad::prelude::vec3;
 
     fn close(first: f32, second: f32) -> bool {
         (first - second).abs() < 0.000_1
@@ -808,11 +736,9 @@ mod tests {
         let mut effects = Effects::new();
         assert_eq!(effects.burst_strength(), 0.0);
         assert!(effects.burst_rows().is_empty());
-
         effects.trigger_line_clear(&[17, 18]);
         assert_eq!(effects.burst_rows(), &[17, 18]);
         assert!(close(effects.burst_strength(), 1.0));
-
         effects.advance(LINE_BURST_DURATION * 0.5);
         assert!(effects.burst_strength() > 0.4 && effects.burst_strength() < 0.6);
         effects.advance(LINE_BURST_DURATION);
@@ -824,14 +750,12 @@ mod tests {
     fn camera_shake_decays_and_stays_soft() {
         let mut effects = Effects::new();
         assert_eq!(effects.shake_offset(1.0), vec3(0.0, 0.0, 0.0));
-
         effects.trigger_line_clear(&[19, 18, 17, 16]);
         let peak = effects.shake_amplitude();
         assert!(peak > 0.0 && peak <= MAX_SHAKE_AMPLITUDE);
         let offset = effects.shake_offset(0.37);
         assert!(offset.length() <= MAX_SHAKE_AMPLITUDE * 1.5);
         assert!(offset.x != 0.0 || offset.y != 0.0 || offset.z != 0.0);
-
         effects.advance(SHAKE_DURATION * 0.5);
         assert!(effects.shake_amplitude() < peak);
         effects.advance(SHAKE_DURATION);
@@ -846,7 +770,6 @@ mod tests {
         assert_eq!(drop.shake_amplitude(), 0.0);
         drop.trigger_hard_drop(18);
         let drop_peak = drop.shake_amplitude();
-
         let mut clear = Effects::new();
         clear.trigger_line_clear(&[19]);
         assert!(drop_peak > 0.0);
@@ -933,12 +856,10 @@ mod tests {
             y: 0,
         };
         assert!(ghost_cells(ghost, Some(active)).is_empty());
-
         let lowered = ActivePiece { y: 2, ..ghost };
         let cells = ghost_cells(ghost, Some(lowered));
         assert_eq!(cells.len(), 4);
         assert!(cells.iter().all(|cell| is_visible_cell(cell.0, cell.1)));
-
         let above = ActivePiece {
             kind: TetrominoKind::O,
             rotation: crate::rules::Rotation::Spawn,
@@ -948,5 +869,17 @@ mod tests {
         let visible = ghost_cells(above, None);
         assert_eq!(visible.len(), 2);
         assert!(visible.iter().all(|cell| cell.1 >= 0));
+    }
+
+    #[test]
+    fn renderer_draws_a_game_into_the_cpu_canvas() {
+        let mut game = Game::new(23);
+        assert!(game.start_run(1));
+        let mut renderer = Renderer::new(Theme::default());
+        let effects = Effects::new();
+        let mut canvas = Canvas::new(320, 240);
+
+        renderer.draw(&mut canvas, &game, 0.0, &effects);
+        assert!(canvas.pixels().iter().any(|pixel| *pixel != 0));
     }
 }

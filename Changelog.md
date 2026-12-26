@@ -15,10 +15,16 @@ versioning.
 - SHA-256 authenticity checks and schema validation for external catalogs.
 - An explicit deny.toml license, source, and advisory policy.
 
+### Changed
+
+- Replaced macroquad with a winit event loop and softbuffer presentation of an
+  owned CPU canvas, including bitmap text and software 3D projection.
+- Converted the HUD, menus, previews, and overlays to the same canvas API.
+
 ### Security
 
-- Documented the remaining macroquad and ttf-parser advisories and the need
-  for a renderer migration rather than hiding them with advisory ignores.
+- Documented the remaining ttf-parser advisory and the explicit license policy
+  for the new dependency graph; no advisory was ignored.
 
 ## 0.1.0 - 2026-12-19
 

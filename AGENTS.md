@@ -1,6 +1,6 @@
 # Repository Agent Pointers
 
-This project is a Rust and macroquad 3D Tetris game with ten progressive
+This project is a Rust and winit/softbuffer 3D Tetris game with ten progressive
 levels.
 
 ## Session handoff
@@ -30,9 +30,10 @@ levels.
 - src/theme.rs: level palettes and color helpers.
 - src/i18n.rs: JSON-backed English and Swedish catalogs, SHA-256 authenticity checks, loading, and language switching.
 - deny.toml: explicit cargo-deny license, source, and advisory policy.
-- src/render.rs: 3D scene, camera, lighting, effects.
-- src/ui.rs: HUD, previews, menus, overlays.
-- src/main.rs: input mapping and frame loop.
+- src/graphics.rs: safe CPU canvas, bitmap text, colors, and camera projection.
+- src/render.rs: 3D scene, camera, lighting, effects, and CPU projection.
+- src/ui.rs: canvas-based HUD, previews, menus, overlays.
+- src/main.rs: winit input mapping and softbuffer frame loop.
 - tests/: rules API, gameplay API, and release invariants.
 
 ## Constraints

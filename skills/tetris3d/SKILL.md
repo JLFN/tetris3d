@@ -98,7 +98,8 @@ record the commands and observations in docs/verification.md.
 - locales/: English and Swedish JSON interface catalogs.
 - src/render.rs: 3D scene, camera, lighting, effects.
 - src/ui.rs: HUD, previews, title, level select, overlays.
-- src/main.rs: macroquad loop and input mapping.
+- src/graphics.rs: safe CPU canvas, bitmap text, colors, and camera projection.
+- src/main.rs: winit event loop, input mapping, and softbuffer presentation.
 - docs/architecture.md: detailed design.
 - docs/verification.md: recorded verification results.
 - docs/security.md: OSV snapshot and accepted risks.

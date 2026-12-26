@@ -3,7 +3,7 @@
 [![github](https://img.shields.io/badge/github-JLFN_tetris3d-blue)](https://github.com/JLFN/tetris3d)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-Tetris 3D is a native desktop Tetris game written in Rust with macroquad. It
+Tetris 3D is a native desktop Tetris game written in Rust with winit and softbuffer. It
 plays on the classic ten-column by twenty-row board and presents it as a lit
 3D scene with beveled cubes, a framed well, a ghost landing preview, and a
 studio-style camera with subtle motion.
@@ -78,8 +78,8 @@ overlay. Each completed level unlocks the next one for direct selection.
 
 ## Installation
 
-The project requires Rust 1.100 or newer and the standard Linux desktop
-libraries needed by macroquad (X11 and OpenGL). From the project root:
+The project requires Rust 1.100 or newer and a desktop environment supported
+by winit and softbuffer, such as X11 or Wayland on Linux. From the project root:
 
 ```bash
 bash build/linux/build.sh -p "$PWD"
@@ -109,6 +109,8 @@ The library crate is independent of the window and input loop:
 - src/game.rs owns the gameplay state machine: seven-bag queue, hold slot,
   gravity and lock delay, scoring, level table, progression, pause, restart,
   level select, and all game phases.
+- src/graphics.rs provides the safe CPU canvas, bitmap text, colors, and
+  camera projection used by the software renderer.
 - src/render.rs draws the 3D scene from a Game snapshot and an Effects value.
   It owns the camera, lighting, beveled cubes, ghost cubes, line bursts, and
   decaying shake.
@@ -116,9 +118,10 @@ The library crate is independent of the window and input loop:
   shading helpers. Level display names are resolved through the JSON catalogs.
 - src/i18n.rs loads English and Swedish JSON catalogs, provides fallback text,
   and owns the selected language for the desktop loop.
-- src/ui.rs draws the screen-space HUD, previews, menus, and overlays using
-  the selected localization.
-- src/main.rs wires keyboard input, the frame loop, effects, and rendering.
+- src/ui.rs draws the screen-space HUD, previews, menus, and overlays into the
+  same canvas using the selected localization.
+- src/main.rs wires winit keyboard input, the frame loop, effects, and
+  softbuffer presentation.
 - src/lib.rs re-exports the public rules and game API.
 
 See docs/architecture.md for the full module and state-flow description.
@@ -136,9 +139,9 @@ seven-bag queue, hold and ghost behavior, scoring, all ten level goals,
 progression to victory, game-over paths, pause and restart, level select,
 level palettes, preview helpers, effects, and rendering helpers.
 
-A live X11 keyboard and screenshot check is recorded in
-docs/verification.md. The dependency scan snapshot and accepted risks are in
-docs/security.md.
+Earlier live X11 checks and the Phase 9 launch-probe limitation are recorded
+in docs/verification.md. The dependency scan snapshot and accepted risks are
+in docs/security.md.
 
 ## Live verification
 
@@ -177,8 +180,9 @@ LICENSE                    MIT license
 - Line-clear burst rows are derived from full board rows plus ghost landing
   cells in src/main.rs because the public game API does not expose a cleared
   row list.
-- Two dependency advisories have no fixed version available; both are
-  documented as accepted low risks in docs/security.md.
+- One dependency advisory remains in the updated lockfile; it is documented
+  as an accepted low risk in docs/security.md. The macroquad advisory is no
+  longer present because macroquad was removed.
 - The crate is published as a public GitHub repository; no crates.io release
   has been made.
 

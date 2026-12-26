@@ -62,14 +62,22 @@ JSON catalogs. Piece colors and lighting parameters stay
 consistent across levels while backdrop, frame, well, floor, pedestal, and
 accent colors change.
 
+### src/graphics.rs
+
+Defines the safe CPU drawing primitives used by the desktop renderer. Canvas
+owns a row-major 0RGB framebuffer and provides clipped rectangles, lines,
+polygons, alpha blending, and font8x8 bitmap text. Camera3D and project_point
+provide perspective projection without a GPU context. glam supplies the
+vector math, and softbuffer consumes the resulting 0RGB pixels.
+
 ### src/render.rs
 
 Defines Effects and Renderer plus camera, lighting, and cell-coordinate
 helpers. Effects tracks line-clear burst rows and a bounded decaying shake
 amplitude for hard drops and clears. Renderer::draw selects the active
-level palette, applies the shake offset to the camera, draws the backdrop,
-floor, architecture, haze, pedestal, well, grid, frame, board cubes, ghost
-cubes, active piece, and burst beams, sparks, and streaks.
+level palette, applies the shake offset to the camera, and projects the
+backdrop, floor, architecture, pedestal, well, grid, frame, board cubes,
+ghost cubes, active piece, and burst effects into the Canvas.
 
 The camera is a perspective Camera3D with a 42 degree field of view, a fixed
 look target, aspect-dependent distance, and small sinusoidal drift. Cube
@@ -87,20 +95,21 @@ the desktop loop passes the selected catalog to the renderer.
 
 ### src/ui.rs
 
-Draws all screen-space elements after the 3D scene returns to the default
-camera: the score, level, lines, and hold panels on the left; the three-slot
-next queue on the right; the controls footer; the title screen; the
-ten-level selection screen; and modal overlays for pause, level clear, game
-over, and victory. Public helpers preview_cells, format_score, and
-goal_progress are unit tested.
+Draws all screen-space elements into the same Canvas after the 3D scene:
+the score, level, lines, and hold panels on the left; the three-slot next
+queue on the right; the controls footer; the title screen; the ten-level
+selection screen; and modal overlays for pause, level clear, game over, and
+victory. Public helpers preview_cells, format_score, and goal_progress are
+unit tested.
 
 ### src/main.rs
 
-Sets the window configuration from the selected JSON catalog, seeds the queue
-from the system clock, maps keyboard input to Game methods, handles the F1
-language toggle, triggers effects on hard drops and line clears, advances
-effects, draws the scene and localized UI, and ends after TETRIS3D_PROBE_MS
-when that environment variable is set.
+Creates a winit window from the selected JSON catalog, seeds the queue from
+the system clock, maps physical keyboard input to Game methods, handles the
+F1 language toggle, tracks held keys, triggers effects on hard drops and line
+clears, advances effects, draws the scene and localized UI into a Canvas, and
+presents the pixels through softbuffer. It ends after TETRIS3D_PROBE_MS when
+that environment variable is set.
 
 ## Frame flow
 
@@ -108,8 +117,8 @@ Each frame handles keyboard input for the current GamePhase, snapshots
 full board rows plus ghost landing cells, advances Game::update with a
 clamped delta, triggers a line-clear effect when the line total rises,
 advances effect timers, draws the 3D scene with Renderer::draw, draws the UI
-with ui::draw and the selected I18n value, and yields with macroquad's
-next_frame.
+with ui::draw and the selected I18n value, then presents the Canvas through
+softbuffer in response to winit redraw events.
 
 ## State flow
 
