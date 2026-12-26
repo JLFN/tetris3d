@@ -23,6 +23,12 @@ versioning.
 - Removed account-specific repository metadata and replaced machine-specific
   paths with placeholders for public distribution.
 
+### Fixed
+
+- Delegated gameplay locking to Board::lock_piece so mixed above-board pieces
+  enter GameOver instead of being truncated.
+- Added the release QA gate and fresh PASS evidence for the locking fix.
+
 ### Security
 
 - Documented the remaining ttf-parser advisory and the explicit license policy

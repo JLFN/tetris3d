@@ -739,17 +739,10 @@ impl Game {
         let Some(piece) = self.active.take() else {
             return;
         };
-        let cells = piece.cells();
-        let visible_cells = cells.iter().filter(|&&(_, y)| y >= 0).count();
-        if visible_cells == 0 {
+        if self.board.lock_piece(&piece).is_err() {
             self.last_clear_count = 0;
             self.phase = GamePhase::GameOver;
             return;
-        }
-        for &(x, y) in &cells {
-            if y >= 0 {
-                let _ = self.board.set(x, y, Some(piece.kind));
-            }
         }
         let cleared = self.board.clear_full_lines();
         let count = cleared.len() as u32;
@@ -1275,6 +1268,30 @@ mod tests {
         assert_eq!(dropped, 1);
         assert_eq!(game.phase(), GamePhase::GameOver);
         assert!(game.active_piece().is_none());
+    }
+
+    #[test]
+    fn game_over_on_mixed_above_and_visible_lock() {
+        let mut game = Game::new(17);
+        assert!(game.start_run(1));
+        game.board = Board::new();
+        game.active = Some(ActivePiece {
+            kind: TetrominoKind::O,
+            rotation: Rotation::Spawn,
+            x: 4,
+            y: -1,
+        });
+        game.grounded = false;
+        let Some(piece) = game.active_piece() else {
+            panic!("piece expected");
+        };
+        assert!(piece.cells().iter().any(|(_, y)| *y < 0));
+        assert!(piece.cells().iter().any(|(_, y)| *y >= 0));
+
+        game.lock_active_piece();
+        assert_eq!(game.phase(), GamePhase::GameOver);
+        assert!(game.active_piece().is_none());
+        assert!(game.board.cells().iter().all(Option::is_none));
     }
 
     #[test]

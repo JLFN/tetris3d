@@ -138,8 +138,10 @@ the project root on 2026-12-26:
 
 - `cargo fmt --check`: passed.
 - `cargo clippy --offline --all-targets --all-features -- -D warnings`: passed.
-- `cargo test --offline`: 80 tests passed and 0 failed, including CPU canvas
+- `cargo test --offline`: 81 tests passed and 0 failed, including CPU canvas
   smoke tests for the renderer and the title, level-select, play, and pause UI.
+- `QA_BASE=c49a2f3 QA_MODEL=mistral-nano bash tests/qa-gate.sh`: passed. The
+  fresh qa-evidence/qa-report.md ends with `verdict: overall PASS`.
 - `RUSTDOCFLAGS='-D warnings' cargo doc --offline --no-deps`: passed.
 - `osv-mcp map-dependencies --path <project-root>`: 209 packages scanned and
   one finding, RUSTSEC-2026-0192 in ttf-parser 0.25.1. The finding and its
