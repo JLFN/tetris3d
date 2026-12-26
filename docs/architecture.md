@@ -79,10 +79,11 @@ boxes with bevel highlights.
 ### src/i18n.rs
 
 Loads JSON catalogs from `locales/en.json` and `locales/sv.json`, with embedded
-fallbacks and English as the default. `I18n` provides localized text, named
-placeholder formatting, level names, and runtime language switching. The UI
-never owns language state; the desktop loop passes the selected catalog to the
-renderer.
+fallbacks and English as the default. Embedded catalogs are the trust anchor:
+external files are accepted only when their SHA-256 hash and key set match the
+trusted catalog. `I18n` provides localized text, named placeholder formatting,
+level names, and runtime language switching. The UI never owns language state;
+the desktop loop passes the selected catalog to the renderer.
 
 ### src/ui.rs
 

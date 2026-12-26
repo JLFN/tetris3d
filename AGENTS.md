@@ -28,7 +28,8 @@ levels.
 - src/game.rs: gameplay state machine, ten-level table, queue, hold, scoring,
   progression, phase transitions.
 - src/theme.rs: level palettes and color helpers.
-- src/i18n.rs: JSON-backed English and Swedish catalogs, loading, and language switching.
+- src/i18n.rs: JSON-backed English and Swedish catalogs, SHA-256 authenticity checks, loading, and language switching.
+- deny.toml: explicit cargo-deny license, source, and advisory policy.
 - src/render.rs: 3D scene, camera, lighting, effects.
 - src/ui.rs: HUD, previews, menus, overlays.
 - src/main.rs: input mapping and frame loop.

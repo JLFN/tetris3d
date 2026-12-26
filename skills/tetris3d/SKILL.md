@@ -38,6 +38,8 @@ probe.
 cargo fmt --check
 cargo clippy --offline --all-targets --all-features -- -D warnings
 cargo test --offline
+cargo audit
+cargo deny check
 ```
 
 The crate denies missing_docs, forbids unsafe_code, and denies unwrap_used and
@@ -74,7 +76,8 @@ accepted risks in docs/security.md. Export the evidence pack with
 
 The level table lives in src/game.rs as LEVEL_SPECS and the localization keys
 live in src/theme.rs as LEVEL_PALETTES. Display names live in locales/en.json
-and locales/sv.json. Goals rise from 5 to 50 lines in steps of 5; gravity falls
+and locales/sv.json. External catalogs must match the embedded SHA-256 hashes
+and trusted key sets in src/i18n.rs. Goals rise from 5 to 50 lines in steps of 5; gravity falls
 from 800 ms to 110 ms; soft drop falls from 80 ms to 15 ms.
 
 ## Live validation

@@ -12,6 +12,13 @@ versioning.
 - JSON-backed English and Swedish interface catalogs in `locales/`.
 - English as the default language and an F1 runtime language toggle.
 - Localized level names, menus, HUD labels, overlays, and formatted messages.
+- SHA-256 authenticity checks and schema validation for external catalogs.
+- An explicit deny.toml license, source, and advisory policy.
+
+### Security
+
+- Documented the remaining macroquad and ttf-parser advisories and the need
+  for a renderer migration rather than hiding them with advisory ignores.
 
 ## 0.1.0 - 2026-12-19
 

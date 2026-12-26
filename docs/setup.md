@@ -65,7 +65,10 @@ User-facing text is stored in `locales/en.json` and `locales/sv.json`. The
 application starts in English. F1 switches between the two JSON catalogs for
 the current session. The loader also checks a `locales` directory beside the
 executable and uses embedded copies when external files are unavailable or
-invalid, so the release binary remains self-contained.
+invalid, so the release binary remains self-contained. External catalogs are
+accepted only when their SHA-256 hash and key set match the embedded trusted
+catalog. To customize a catalog, update both the JSON file and its trusted hash
+in src/i18n.rs; arbitrary external edits are ignored.
 
 ## Troubleshooting
 

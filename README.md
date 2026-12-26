@@ -33,7 +33,8 @@ screens.
 - Deterministic game state and a rendering-independent library API covered by
   unit and integration tests.
 - JSON-backed English and Swedish localization in `locales/`, with English as
-  the default and F1 switching languages at runtime.
+  the default, F1 switching languages at runtime, and SHA-256 verification of
+  external catalogs against the embedded trusted catalogs.
 - No unsafe code in the crate; production lints deny unwrap and expect.
 
 ## Controls
@@ -149,6 +150,7 @@ docs/security.md.
 
 ```text
 Cargo.toml, Cargo.lock     Package manifest and pinned dependency graph
+deny.toml                  Explicit cargo-deny license, source, and advisory policy
 src/                       Library rules, game, i18n, theme, renderer, UI, and binary
 locales/                   English and Swedish JSON interface catalogs
 tests/                     Integration tests for rules, game, i18n, and release

@@ -29,8 +29,8 @@
       }
     ],
     "format": "json",
-    "generated_at": "2026-12-26T12:40:48.087744680+00:00",
-    "packages_in_lockfile": 49,
+    "generated_at": "2026-12-26T12:59:30.176954952+00:00",
+    "packages_in_lockfile": 57,
     "project_path": "<project-root>",
     "sources": [
       "osv.dev",
@@ -40,7 +40,7 @@
     ]
   },
   "provenance": {
-    "generated_at": "2026-12-26T12:40:48.087749013+00:00",
+    "generated_at": "2026-12-26T12:59:30.176959145+00:00",
     "tool": "osv-mcp",
     "version": "1.4.1"
   }

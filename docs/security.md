@@ -4,9 +4,9 @@
 
 - Tool: osv-mcp 1.4.1 through the native CLI, no MCP server loaded.
 - Scan command: `osv-mcp map-dependencies --path "<project-root>"`.
-- Scan time: 2026-12-26T12:40:44Z.
+- Scan time: 2026-12-26T12:59:26Z.
 - Manifests scanned: 1 (Cargo.lock).
-- Packages scanned: 49.
+- Packages scanned: 57.
 - Vulnerable packages: 2.
 - Machine-readable evidence pack: docs/osv-evidence.json. The project path in
   the exported pack is replaced with the placeholder `<project-root>`.
@@ -15,6 +15,16 @@
   their affected ranges end at fixed versions 1.0.157 or 1.0.156, so the
   locked version is outside those ranges. The batch scan still reports only
   the two pre-existing findings below.
+- Catalog authenticity uses embedded SHA-256 hashes for the trusted English
+  and Swedish JSON files. External files are accepted only when their bytes
+  match those hashes and their key sets match the trusted schema. The added
+  sha2 0.10.9 dependency was checked with OSV; its listed advisory affects
+  versions before 0.9.8, so it does not apply to 0.10.9.
+- deny.toml explicitly allows the observed 0BSD, Apache-2.0, MIT, Unlicense,
+  and Zlib licenses and denies unknown registries and Git sources. It does
+  not ignore either advisory. The complete cargo deny check still fails on
+  the two upstream advisories; replacing macroquad/fontdue/ttf-parser is a
+  separate renderer migration, not a version bump.
 
 ## Findings
 

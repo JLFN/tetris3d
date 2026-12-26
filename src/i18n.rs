@@ -1,13 +1,22 @@
 //! JSON-backed localization for the desktop interface.
 //!
 //! The catalogs in `locales/` are the source of user-facing text. Embedded
-//! copies keep the binary usable from any working directory, while files in a
-//! `locales/` directory can override them at runtime. English is always the
-//! initial language and the fallback when a selected catalog lacks a key.
+//! copies keep the binary usable from any working directory and act as the
+//! trust anchor for external files. A `locales/` directory can override an
+//! embedded catalog only when its bytes match the embedded SHA-256 hash and
+//! its key set matches the trusted schema. English is always the initial
+//! language and the fallback when a selected catalog lacks a key.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+
+use sha2::{Digest, Sha256};
+
+const ENGLISH_CATALOG_SHA256: &str =
+    "3f66cd6f524a25fb8cd1fa096f206b5050dab6a7c7f350fb188a4cc8abf172e2";
+const SWEDISH_CATALOG_SHA256: &str =
+    "f94c2c62f7f30718a351e1150638edb89344a70a9292c520f108b3d544055342";
 
 /// A language available in the game interface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,7 +60,7 @@ impl Catalog {
         }
     }
 
-    fn from_json(language: Language, json: &str) -> Option<Self> {
+    fn parse_json(language: Language, json: &str) -> Option<Self> {
         let value: serde_json::Value = serde_json::from_str(json).ok()?;
         if value.get("language")?.as_str()? != language.code() {
             return None;
@@ -64,13 +73,49 @@ impl Catalog {
         Some(Self { strings: catalog })
     }
 
-    fn embedded(language: Language) -> Self {
-        let json = match language {
+    fn embedded_json(language: Language) -> &'static str {
+        match language {
             Language::English => include_str!("../locales/en.json"),
             Language::Swedish => include_str!("../locales/sv.json"),
-        };
-        Self::from_json(language, json).unwrap_or_else(Self::empty)
+        }
     }
+
+    fn expected_hash(language: Language) -> &'static str {
+        match language {
+            Language::English => ENGLISH_CATALOG_SHA256,
+            Language::Swedish => SWEDISH_CATALOG_SHA256,
+        }
+    }
+
+    fn parse_and_validate(language: Language, json: &str) -> Option<Self> {
+        let catalog = Self::parse_json(language, json)?;
+        let trusted = Self::parse_json(language, Self::embedded_json(language))?;
+        if catalog.strings.len() != trusted.strings.len()
+            || !catalog
+                .strings
+                .keys()
+                .all(|key| trusted.strings.contains_key(key))
+        {
+            return None;
+        }
+        Some(catalog)
+    }
+
+    fn embedded(language: Language) -> Self {
+        Self::parse_and_validate(language, Self::embedded_json(language))
+            .unwrap_or_else(Self::empty)
+    }
+
+    fn from_trusted_json(language: Language, json: &str) -> Option<Self> {
+        if sha256_hex(json) != Self::expected_hash(language) {
+            return None;
+        }
+        Self::parse_and_validate(language, json)
+    }
+}
+
+fn sha256_hex(json: &str) -> String {
+    format!("{:x}", Sha256::digest(json.as_bytes()))
 }
 
 /// JSON-backed translations with English fallback and runtime language switching.
@@ -193,12 +238,12 @@ impl I18n {
 fn read_catalog(directory: &Path, language: Language) -> Option<Catalog> {
     let path = directory.join(language.file_name());
     let json = fs::read_to_string(path).ok()?;
-    Catalog::from_json(language, &json)
+    Catalog::from_trusted_json(language, &json)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Catalog, I18n, Language};
+    use super::{Catalog, I18n, Language, sha256_hex};
 
     #[test]
     fn embedded_catalogs_have_matching_nonempty_keys() {
@@ -238,9 +283,9 @@ mod tests {
 
     #[test]
     fn invalid_or_mismatched_json_is_rejected() {
-        assert!(Catalog::from_json(Language::English, "not json").is_none());
+        assert!(Catalog::parse_json(Language::English, "not json").is_none());
         assert!(
-            Catalog::from_json(
+            Catalog::parse_json(
                 Language::English,
                 r#"{"language":"sv","strings":{"score":"POÄNG"}}"#
             )
@@ -254,5 +299,34 @@ mod tests {
         i18n.set_language(Language::Swedish);
         i18n.swedish.strings.remove("score");
         assert_eq!(i18n.text("score"), "SCORE");
+    }
+
+    #[test]
+    fn trusted_hashes_match_the_embedded_catalogs() {
+        assert_eq!(
+            sha256_hex(Catalog::embedded_json(Language::English)),
+            Catalog::expected_hash(Language::English)
+        );
+        assert_eq!(
+            sha256_hex(Catalog::embedded_json(Language::Swedish)),
+            Catalog::expected_hash(Language::Swedish)
+        );
+        assert!(
+            Catalog::from_trusted_json(
+                Language::English,
+                Catalog::embedded_json(Language::English)
+            )
+            .is_some()
+        );
+    }
+
+    #[test]
+    fn tampered_or_incomplete_external_catalogs_are_rejected() {
+        let tampered = Catalog::embedded_json(Language::English).replace("SCORE", "TAMPERED");
+        assert!(Catalog::from_trusted_json(Language::English, &tampered).is_none());
+        assert!(
+            Catalog::parse_and_validate(Language::English, r#"{"language":"en","strings":{}}"#)
+                .is_none()
+        );
     }
 }
