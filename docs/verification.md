@@ -182,6 +182,25 @@ The following checks were run from the project root on 2026-12-26:
   `XOpenDisplayFailed` because X11 authorization was unavailable. No live
   window or screenshot verification was performed for this fix.
 
+## Phase 11 v0.2.1 release metadata
+
+The package version in Cargo.toml and Cargo.lock is 0.2.1, and Changelog.md
+has a corresponding 0.2.1 section for the bitmap orientation fix.
+
+The following checks were run from the project root on 2026-12-26:
+
+- `cargo fmt --check`: passed.
+- `cargo clippy --offline --all-targets --all-features -- -D warnings`: passed.
+- `cargo test --offline`: 83 tests passed and 0 failed.
+- `osv-mcp map-dependencies --path <project-root>`: 209 packages scanned and
+  the existing RUSTSEC-2026-0192 finding in ttf-parser 0.25.1.
+- `CARGO_NET_OFFLINE=true bash build/linux/build.sh -p <project-root>`: passed,
+  produced bin/tetris3d, and removed target/.
+
+The CPU-rendered title and gameplay images were visually inspected after the
+Phase 10 fix. A live X11 launch was not available, so no new live-window
+claim is made for v0.2.1.
+
 ## Public distribution sanitization
 
 Account-specific repository metadata and badges were removed. Machine-specific
