@@ -2,9 +2,9 @@
 
 One script per OS. Builds the project's binary, copies it to `./bin/` named after the binary target, removes `target/`.
 
-This is the **standard builder** for any Rust project on this machine. It lives at `/data/build` (canonical copy) and works in two modes:
+This is the **standard builder** for any Rust project on this machine. It lives at `<builder-root>` (canonical copy) and works in two modes:
 
-1. **Shared builder (recommended):** run the script directly from `/data/build` and point it at any project with `-p/--project DIR` (or `-ProjectDir` on Windows). Works for any Rust project anywhere on disk.
+1. **Shared builder (recommended):** run the script directly from `<builder-root>` and point it at any project with `-p/--project DIR` (or `-ProjectDir` on Windows). Works for any Rust project anywhere on disk.
 2. **Embedded copy:** a project can carry its own `build/<os>/build.sh` copy (as `open-grok` does), in which case the script auto-detects the project root two directories above itself.
 
 The cargo target to build is **auto-detected** from the project itself via `cargo metadata` (first binary target found), so the scripts work in any Rust project. To force a specific target, use `-b, --bin NAME` (or set the `BIN_NAME` env var) on Linux/macOS, or `-BinName NAME` on Windows. The output in `bin/` is named after whatever target is built — e.g. `--bin uad` produces `bin/uad`, `--bin uad-ng` produces `bin/uad-ng`.
@@ -12,13 +12,13 @@ The cargo target to build is **auto-detected** from the project itself via `carg
 ## Usage
 
 ```bash
-# Shared builder: build any Rust project from /data/build
-bash /data/build/linux/build.sh -p /path/to/project
-bash /data/build/macos/build.sh -p /path/to/project
-powershell /data/build/windows/build.ps1 -ProjectDir C:\path\to\project
+# Shared builder: build any Rust project from <builder-root>
+bash <builder-root>/linux/build.sh -p <project-root>
+bash <builder-root>/macos/build.sh -p <project-root>
+powershell <builder-root>/windows/build.ps1 -ProjectDir <project-root>
 
 # Embedded copy inside a project (Linux)
-cd /path/to/project
+cd <project-root>
 bash build/linux/build.sh
 
 # macOS

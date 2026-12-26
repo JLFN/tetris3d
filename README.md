@@ -1,6 +1,5 @@
 # tetris3d — 3D Tetris with ten progressive levels
 
-[![github](https://img.shields.io/badge/github-JLFN_tetris3d-blue)](https://github.com/JLFN/tetris3d)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 Tetris 3D is a native desktop Tetris game written in Rust with winit and softbuffer. It

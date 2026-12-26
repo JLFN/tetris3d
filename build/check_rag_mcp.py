@@ -7,7 +7,7 @@ hybrid index, working queries, a passing smoke test, the Open Grok
 registration, the installed skill, and (optionally) the test suites.
 
 Usage:
-  python3 /data/build/check_rag_mcp.py [project-dir] [options]
+  python3 <builder-root>/check_rag_mcp.py [project-dir] [options]
 
 Defaults: project-dir is the current directory; the server name is read
 from Cargo.toml; the index env var is read from src/rag.rs (HOME_ENV);

@@ -19,7 +19,7 @@ bash build/linux/build.sh -p "$PWD"
 
 The script builds the release binary, places it at bin/tetris3d, and removes
 target/. On macOS use build/macos/build.sh; on Windows use
-build/windows/build.ps1. The shared builder in /data/build accepts the same
+build/windows/build.ps1. The shared builder in <builder-root> accepts the same
 options.
 
 ## Run

@@ -20,6 +20,8 @@ versioning.
 - Replaced macroquad with a winit event loop and softbuffer presentation of an
   owned CPU canvas, including bitmap text and software 3D projection.
 - Converted the HUD, menus, previews, and overlays to the same canvas API.
+- Removed account-specific repository metadata and replaced machine-specific
+  paths with placeholders for public distribution.
 
 ### Security
 

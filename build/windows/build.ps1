@@ -22,7 +22,7 @@ if (-not [string]::IsNullOrWhiteSpace($ProjectDir)) {
 }
 
 if (-not (Test-Path (Join-Path $ProjectRoot "Cargo.toml"))) {
-    throw "No Cargo.toml found in project '$ProjectRoot'. Pass -ProjectDir C:\path\to\project."
+    throw "No Cargo.toml found in project '$ProjectRoot'. Pass -ProjectDir <project-root>."
 }
 
 # The cargo target to build is auto-detected from the project via
