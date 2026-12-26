@@ -4,12 +4,17 @@
 
 - Tool: osv-mcp 1.4.1 through the native CLI, no MCP server loaded.
 - Scan command: `osv-mcp map-dependencies --path "<project-root>"`.
-- Scan time: 2026-12-19T11:55:58Z.
+- Scan time: 2026-12-26T12:40:44Z.
 - Manifests scanned: 1 (Cargo.lock).
-- Packages scanned: 38.
+- Packages scanned: 49.
 - Vulnerable packages: 2.
 - Machine-readable evidence pack: docs/osv-evidence.json. The project path in
   the exported pack is replaced with the placeholder `<project-root>`.
+- The localization change added serde_json 1.0.157. An explicit advisory
+  search found RUSTSEC-2026-0649, RUSTSEC-2026-0650, and RUSTSEC-2026-0659;
+  their affected ranges end at fixed versions 1.0.157 or 1.0.156, so the
+  locked version is outside those ranges. The batch scan still reports only
+  the two pre-existing findings below.
 
 ## Findings
 

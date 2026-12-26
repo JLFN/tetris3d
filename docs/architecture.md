@@ -56,8 +56,9 @@ move resets while grounded.
 ### src/theme.rs
 
 Defines Theme with palette and lighting fields, ten distinct LevelPalette
-entries with display names, level_name, Theme::for_level, and color helpers
-shade, mix_color, and with_alpha. Piece colors and lighting parameters stay
+entries with localization keys, level_name, Theme::for_level, and color
+helpers shade, mix_color, and with_alpha. Display names are resolved from the
+JSON catalogs. Piece colors and lighting parameters stay
 consistent across levels while backdrop, frame, well, floor, pedestal, and
 accent colors change.
 
@@ -75,6 +76,14 @@ look target, aspect-dependent distance, and small sinusoidal drift. Cube
 faces receive ambient, key, and fill contributions and are drawn as shaded
 boxes with bevel highlights.
 
+### src/i18n.rs
+
+Loads JSON catalogs from `locales/en.json` and `locales/sv.json`, with embedded
+fallbacks and English as the default. `I18n` provides localized text, named
+placeholder formatting, level names, and runtime language switching. The UI
+never owns language state; the desktop loop passes the selected catalog to the
+renderer.
+
 ### src/ui.rs
 
 Draws all screen-space elements after the 3D scene returns to the default
@@ -86,10 +95,11 @@ goal_progress are unit tested.
 
 ### src/main.rs
 
-Sets the window configuration, seeds the queue from the system clock, maps
-keyboard input to Game methods, triggers effects on hard drops and line
-clears, advances effects, draws the scene and UI, and ends after
-TETRIS3D_PROBE_MS when that environment variable is set.
+Sets the window configuration from the selected JSON catalog, seeds the queue
+from the system clock, maps keyboard input to Game methods, handles the F1
+language toggle, triggers effects on hard drops and line clears, advances
+effects, draws the scene and localized UI, and ends after TETRIS3D_PROBE_MS
+when that environment variable is set.
 
 ## Frame flow
 
@@ -97,11 +107,13 @@ Each frame handles keyboard input for the current GamePhase, snapshots
 full board rows plus ghost landing cells, advances Game::update with a
 clamped delta, triggers a line-clear effect when the line total rises,
 advances effect timers, draws the 3D scene with Renderer::draw, draws the UI
-with ui::draw, and yields with macroquad's next_frame.
+with ui::draw and the selected I18n value, and yields with macroquad's
+next_frame.
 
 ## State flow
 
-Title offers start campaign (Enter) or level select (L). LevelSelect changes
+Title offers start campaign (Enter) or level select (L). F1 toggles English
+and Swedish in every phase without changing game state. LevelSelect changes
 selection with Up and Down and confirms with Enter. Playing handles movement,
 rotation, drop, hold, pause, and restart. Clearing a level goal enters
 LevelClear, which advances to the next level or to Victory after level ten.

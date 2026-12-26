@@ -12,14 +12,14 @@ use macroquad::prelude::*;
 use tetris3d::render::{Effects, Renderer};
 use tetris3d::theme::Theme;
 use tetris3d::ui;
-use tetris3d::{BOARD_HEIGHT, BOARD_WIDTH, Game, GamePhase};
+use tetris3d::{BOARD_HEIGHT, BOARD_WIDTH, Game, GamePhase, I18n};
 
 /// Environment variable naming an optional auto-exit delay in milliseconds.
 const PROBE_MS_ENV: &str = "TETRIS3D_PROBE_MS";
 
 fn window_conf() -> Conf {
     Conf {
-        window_title: "Tetris 3D".to_owned(),
+        window_title: I18n::load().text("window_title"),
         window_width: 1280,
         window_height: 900,
         high_dpi: true,
@@ -54,7 +54,11 @@ fn full_rows_with_ghost(game: &Game) -> Vec<i32> {
         .collect()
 }
 
-fn handle_input(game: &mut Game, effects: &mut Effects) {
+fn handle_input(game: &mut Game, effects: &mut Effects, i18n: &mut I18n) {
+    if is_key_pressed(KeyCode::F1) {
+        i18n.toggle_language();
+        return;
+    }
     match game.phase() {
         GamePhase::Title => {
             if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::KpEnter) {
@@ -143,13 +147,14 @@ async fn main() {
     let mut game = Game::new(seed_from_clock());
     let mut renderer = Renderer::new(Theme::default());
     let mut effects = Effects::new();
+    let mut i18n = I18n::load();
     let probe_ms = std::env::var(PROBE_MS_ENV)
         .ok()
         .and_then(|value| value.parse::<f64>().ok());
     let started = get_time();
 
     loop {
-        handle_input(&mut game, &mut effects);
+        handle_input(&mut game, &mut effects, &mut i18n);
         let lines_after_input = game.lines_total();
         let pending_rows = full_rows_with_ghost(&game);
         let dt_ms = (get_frame_time() * 1000.0).clamp(0.0, 100.0);
@@ -162,7 +167,7 @@ async fn main() {
 
         let elapsed = get_time() as f32;
         renderer.draw(&game, elapsed, &effects);
-        ui::draw(&game, elapsed);
+        ui::draw(&game, elapsed, &i18n);
         next_frame().await;
 
         if let Some(limit) = probe_ms

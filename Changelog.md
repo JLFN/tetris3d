@@ -7,6 +7,12 @@ versioning.
 
 ## Unreleased
 
+### Added
+
+- JSON-backed English and Swedish interface catalogs in `locales/`.
+- English as the default language and an F1 runtime language toggle.
+- Localized level names, menus, HUD labels, overlays, and formatted messages.
+
 ## 0.1.0 - 2026-12-19
 
 ### Added

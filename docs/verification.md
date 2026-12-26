@@ -106,3 +106,23 @@ grep -rnE '/home/[a-z]|/Users/[A-Za-z]|C:\\Users' \
 ```
 
 Result: no matches.
+
+## Localization phase verification
+
+Commands were run from the project root on 2026-12-26 after adding the JSON
+catalogs and F1 language toggle.
+
+- `cargo fmt --check`: exit 0.
+- `cargo clippy --offline --all-targets --all-features -- -D warnings`: exit
+  0, no warnings.
+- `cargo test --offline`: exit 0, 73 tests passed and 0 failed, including the
+  public English/Swedish API and external JSON directory tests.
+- `RUSTDOCFLAGS='-D warnings' cargo doc --offline --no-deps`: exit 0.
+- `osv-mcp map-dependencies --path "$PWD"`: 49 packages scanned and the two
+  previously documented findings. The explicit serde_json advisory search
+  identified fixed versions at or below the locked 1.0.157 release.
+- `CARGO_NET_OFFLINE=true bash build/linux/build.sh -p "$PWD"`: exit 0; the
+  canonical builder produced `bin/tetris3d` and removed `target/`.
+- `DISPLAY=:0 TETRIS3D_PROBE_MS=1500 timeout 20 ./bin/tetris3d`: exit 101
+  because XOpenDisplay could not obtain X11 authorization. This is not a
+  passing live probe, and visual F1 verification remains unperformed.

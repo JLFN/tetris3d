@@ -68,12 +68,14 @@ accepted risks in docs/security.md. Export the evidence pack with
 - R: restart the current level or run.
 - Enter: confirm menus, advance level clear, restart after game over or victory.
 - L: level select from the title screen; Up and Down choose a level.
+- F1: toggle English and Swedish using the JSON catalogs in `locales/`.
 
 ## Ten levels
 
-The level table lives in src/game.rs as LEVEL_SPECS and the names live in
-src/theme.rs as LEVEL_PALETTES. Goals rise from 5 to 50 lines in steps of 5;
-gravity falls from 800 ms to 110 ms; soft drop falls from 80 ms to 15 ms.
+The level table lives in src/game.rs as LEVEL_SPECS and the localization keys
+live in src/theme.rs as LEVEL_PALETTES. Display names live in locales/en.json
+and locales/sv.json. Goals rise from 5 to 50 lines in steps of 5; gravity falls
+from 800 ms to 110 ms; soft drop falls from 80 ms to 15 ms.
 
 ## Live validation
 
@@ -89,6 +91,8 @@ record the commands and observations in docs/verification.md.
 - src/rules.rs: board, shapes, SRS rotation, collision, row clear.
 - src/game.rs: ten-level state machine, queue, hold, scoring, progression.
 - src/theme.rs: level palettes and color helpers.
+- src/i18n.rs: JSON catalog loading, fallback text, and language selection.
+- locales/: English and Swedish JSON interface catalogs.
 - src/render.rs: 3D scene, camera, lighting, effects.
 - src/ui.rs: HUD, previews, title, level select, overlays.
 - src/main.rs: macroquad loop and input mapping.

@@ -39,7 +39,9 @@ millisecond budget:
 TETRIS3D_PROBE_MS=1500 ./bin/tetris3d
 ```
 
-The process exits cleanly after the requested elapsed time.
+The process exits cleanly after the requested elapsed time when an X11 display
+is available. A display authorization failure is an environment error, not a
+successful launch check.
 
 ## Controls
 
@@ -54,7 +56,16 @@ The process exits cleanly after the requested elapsed time.
 - Enter: confirm menus, start a campaign, advance from a level clear, and
   restart after game over or victory.
 - L: open the level-select screen from the title screen.
+- F1: toggle between English and Swedish in any screen.
 - Up and Down on the level-select screen: change the selected level.
+
+## Localization
+
+User-facing text is stored in `locales/en.json` and `locales/sv.json`. The
+application starts in English. F1 switches between the two JSON catalogs for
+the current session. The loader also checks a `locales` directory beside the
+executable and uses embedded copies when external files are unavailable or
+invalid, so the release binary remains self-contained.
 
 ## Troubleshooting
 

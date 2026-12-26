@@ -32,6 +32,8 @@ screens.
   drops and clears.
 - Deterministic game state and a rendering-independent library API covered by
   unit and integration tests.
+- JSON-backed English and Swedish localization in `locales/`, with English as
+  the default and F1 switching languages at runtime.
 - No unsafe code in the crate; production lints deny unwrap and expect.
 
 ## Controls
@@ -48,9 +50,12 @@ screens.
 | R | Restart the current level or run |
 | Enter | Confirm menus, start a run, advance after a clear, restart after game over or victory |
 | L | Open level select from the title screen |
+| F1 | Toggle English and Swedish |
 
 On the level-select screen, Up and Down move the selection and Enter starts
-the highlighted unlocked level.
+the highlighted unlocked level. Interface text is loaded from the JSON files
+in `locales/`; English is the default and F1 changes the language for the
+current session.
 
 ## Ten levels
 
@@ -107,8 +112,11 @@ The library crate is independent of the window and input loop:
   It owns the camera, lighting, beveled cubes, ghost cubes, line bursts, and
   decaying shake.
 - src/theme.rs defines the Theme palette, the ten level palettes, and color
-  shading helpers.
-- src/ui.rs draws the screen-space HUD, previews, menus, and overlays.
+  shading helpers. Level display names are resolved through the JSON catalogs.
+- src/i18n.rs loads English and Swedish JSON catalogs, provides fallback text,
+  and owns the selected language for the desktop loop.
+- src/ui.rs draws the screen-space HUD, previews, menus, and overlays using
+  the selected localization.
 - src/main.rs wires keyboard input, the frame loop, effects, and rendering.
 - src/lib.rs re-exports the public rules and game API.
 
@@ -141,8 +149,9 @@ docs/security.md.
 
 ```text
 Cargo.toml, Cargo.lock     Package manifest and pinned dependency graph
-src/                       Library rules, game, theme, renderer, UI, and binary
-tests/                     Integration tests for rules, game, and release
+src/                       Library rules, game, i18n, theme, renderer, UI, and binary
+locales/                   English and Swedish JSON interface catalogs
+tests/                     Integration tests for rules, game, i18n, and release
 build/                     Embedded canonical builder for Linux, macOS, Windows
 docs/                      Setup, architecture, verification, security, screenshots
 skills/tetris3d/SKILL.md   Agent workflow for building, running, and validating

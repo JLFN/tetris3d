@@ -2,7 +2,8 @@
 //!
 //! The rules engine never reads this module. Renderers select a [`Theme`],
 //! derive per-face shading with the light intensities stored here, and draw
-//! the scene using macroquad colors only.
+//! the scene using macroquad colors only. Level names are localization keys
+//! resolved by the JSON-backed [`crate::i18n::I18n`] module.
 
 use macroquad::prelude::Color;
 
@@ -112,7 +113,7 @@ impl Default for Theme {
 /// Core colors that define one campaign level palette.
 #[derive(Clone, Copy)]
 struct LevelPalette {
-    name: &'static str,
+    name_key: &'static str,
     accent: Color,
     backdrop_top: Color,
     backdrop_bottom: Color,
@@ -125,7 +126,7 @@ struct LevelPalette {
 /// Ten curated campaign palettes in ascending level order.
 const LEVEL_PALETTES: [LevelPalette; LEVEL_COUNT as usize] = [
     LevelPalette {
-        name: "MIDNIGHT ARCADE",
+        name_key: "level.1",
         accent: Color::new(0.22, 0.80, 0.94, 1.0),
         backdrop_top: Color::new(0.010, 0.016, 0.045, 1.0),
         backdrop_bottom: Color::new(0.030, 0.055, 0.110, 1.0),
@@ -135,7 +136,7 @@ const LEVEL_PALETTES: [LevelPalette; LEVEL_COUNT as usize] = [
         well_bottom: Color::new(0.010, 0.018, 0.042, 1.0),
     },
     LevelPalette {
-        name: "NEON HARBOR",
+        name_key: "level.2",
         accent: Color::new(0.98, 0.28, 0.72, 1.0),
         backdrop_top: Color::new(0.030, 0.008, 0.050, 1.0),
         backdrop_bottom: Color::new(0.095, 0.025, 0.145, 1.0),
@@ -145,7 +146,7 @@ const LEVEL_PALETTES: [LevelPalette; LEVEL_COUNT as usize] = [
         well_bottom: Color::new(0.025, 0.008, 0.045, 1.0),
     },
     LevelPalette {
-        name: "EMBER FOUNDRY",
+        name_key: "level.3",
         accent: Color::new(1.00, 0.48, 0.14, 1.0),
         backdrop_top: Color::new(0.040, 0.016, 0.008, 1.0),
         backdrop_bottom: Color::new(0.125, 0.045, 0.020, 1.0),
@@ -155,7 +156,7 @@ const LEVEL_PALETTES: [LevelPalette; LEVEL_COUNT as usize] = [
         well_bottom: Color::new(0.035, 0.012, 0.006, 1.0),
     },
     LevelPalette {
-        name: "VERDANT CIRCUIT",
+        name_key: "level.4",
         accent: Color::new(0.24, 0.95, 0.52, 1.0),
         backdrop_top: Color::new(0.008, 0.035, 0.026, 1.0),
         backdrop_bottom: Color::new(0.020, 0.105, 0.070, 1.0),
@@ -165,7 +166,7 @@ const LEVEL_PALETTES: [LevelPalette; LEVEL_COUNT as usize] = [
         well_bottom: Color::new(0.006, 0.028, 0.020, 1.0),
     },
     LevelPalette {
-        name: "SOLAR FLUX",
+        name_key: "level.5",
         accent: Color::new(1.00, 0.82, 0.22, 1.0),
         backdrop_top: Color::new(0.045, 0.030, 0.008, 1.0),
         backdrop_bottom: Color::new(0.140, 0.085, 0.020, 1.0),
@@ -175,7 +176,7 @@ const LEVEL_PALETTES: [LevelPalette; LEVEL_COUNT as usize] = [
         well_bottom: Color::new(0.030, 0.020, 0.006, 1.0),
     },
     LevelPalette {
-        name: "VIOLET NEBULA",
+        name_key: "level.6",
         accent: Color::new(0.64, 0.36, 1.00, 1.0),
         backdrop_top: Color::new(0.020, 0.010, 0.055, 1.0),
         backdrop_bottom: Color::new(0.065, 0.030, 0.150, 1.0),
@@ -185,7 +186,7 @@ const LEVEL_PALETTES: [LevelPalette; LEVEL_COUNT as usize] = [
         well_bottom: Color::new(0.015, 0.008, 0.040, 1.0),
     },
     LevelPalette {
-        name: "GLACIER RIFT",
+        name_key: "level.7",
         accent: Color::new(0.62, 0.92, 1.00, 1.0),
         backdrop_top: Color::new(0.020, 0.040, 0.060, 1.0),
         backdrop_bottom: Color::new(0.060, 0.115, 0.155, 1.0),
@@ -195,7 +196,7 @@ const LEVEL_PALETTES: [LevelPalette; LEVEL_COUNT as usize] = [
         well_bottom: Color::new(0.015, 0.030, 0.050, 1.0),
     },
     LevelPalette {
-        name: "CRIMSON CORE",
+        name_key: "level.8",
         accent: Color::new(1.00, 0.20, 0.24, 1.0),
         backdrop_top: Color::new(0.050, 0.008, 0.014, 1.0),
         backdrop_bottom: Color::new(0.140, 0.022, 0.035, 1.0),
@@ -205,7 +206,7 @@ const LEVEL_PALETTES: [LevelPalette; LEVEL_COUNT as usize] = [
         well_bottom: Color::new(0.032, 0.006, 0.010, 1.0),
     },
     LevelPalette {
-        name: "GOLDEN SPIRE",
+        name_key: "level.9",
         accent: Color::new(0.96, 0.66, 0.20, 1.0),
         backdrop_top: Color::new(0.012, 0.016, 0.050, 1.0),
         backdrop_bottom: Color::new(0.050, 0.040, 0.085, 1.0),
@@ -215,7 +216,7 @@ const LEVEL_PALETTES: [LevelPalette; LEVEL_COUNT as usize] = [
         well_bottom: Color::new(0.012, 0.012, 0.035, 1.0),
     },
     LevelPalette {
-        name: "PRISM SINGULARITY",
+        name_key: "level.10",
         accent: Color::new(1.00, 0.94, 1.00, 1.0),
         backdrop_top: Color::new(0.020, 0.010, 0.040, 1.0),
         backdrop_bottom: Color::new(0.065, 0.040, 0.105, 1.0),
@@ -226,10 +227,12 @@ const LEVEL_PALETTES: [LevelPalette; LEVEL_COUNT as usize] = [
     },
 ];
 
-/// Return the display name for a campaign level, clamping out-of-range values.
+/// Return the localization key for a campaign level, clamping out-of-range values.
+///
+/// Display names are stored in the JSON catalogs and resolved by [`crate::i18n::I18n`].
 pub fn level_name(level: u8) -> &'static str {
     let index = usize::from(level.clamp(1, LEVEL_COUNT)) - 1;
-    LEVEL_PALETTES[index].name
+    LEVEL_PALETTES[index].name_key
 }
 
 fn from_palette(palette: &LevelPalette) -> Theme {

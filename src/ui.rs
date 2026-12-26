@@ -8,8 +8,9 @@
 use macroquad::prelude::*;
 
 use crate::game::{Game, GamePhase, LEVEL_COUNT, LevelSpec};
+use crate::i18n::I18n;
 use crate::rules::{ActivePiece, TetrominoKind};
-use crate::theme::{Theme, level_name, mix_color, shade, with_alpha};
+use crate::theme::{Theme, mix_color, shade, with_alpha};
 
 /// Return the four cells of a tetromino normalized for a preview widget.
 ///
@@ -43,19 +44,19 @@ pub fn goal_progress(lines_in_level: u32, goal: u32) -> f32 {
 }
 
 /// Draw the HUD or full-screen overlay that matches the current game phase.
-pub fn draw(game: &Game, elapsed: f32) {
+pub fn draw(game: &Game, elapsed: f32, i18n: &I18n) {
     let scale = ui_scale();
     match game.phase() {
-        GamePhase::Title => draw_title(elapsed, scale),
-        GamePhase::LevelSelect => draw_level_select(game, elapsed, scale),
+        GamePhase::Title => draw_title(elapsed, scale, i18n),
+        GamePhase::LevelSelect => draw_level_select(game, elapsed, scale, i18n),
         GamePhase::Playing => {
             let theme = Theme::for_level(game.level());
-            draw_hud(game, scale, &theme);
+            draw_hud(game, scale, &theme, i18n);
         }
         GamePhase::Paused | GamePhase::LevelClear | GamePhase::GameOver | GamePhase::Victory => {
             let theme = Theme::for_level(game.level());
-            draw_hud(game, scale, &theme);
-            draw_modal(game, elapsed, scale, &theme);
+            draw_hud(game, scale, &theme, i18n);
+            draw_modal(game, elapsed, scale, &theme, i18n);
         }
     }
 }
@@ -145,7 +146,7 @@ fn draw_piece_preview(
     }
 }
 
-fn draw_hud(game: &Game, scale: f32, theme: &Theme) {
+fn draw_hud(game: &Game, scale: f32, theme: &Theme, i18n: &I18n) {
     let width = screen_width();
     let height = screen_height();
     let margin = 24.0 * scale;
@@ -160,7 +161,7 @@ fn draw_hud(game: &Game, scale: f32, theme: &Theme) {
 
     let score_height = 92.0 * scale;
     draw_panel(left_x, top, panel_width, score_height, panel_fill, border);
-    draw_score_panel(game, left_x, top, panel_width, scale, theme);
+    draw_score_panel(game, left_x, top, panel_width, scale, theme, i18n);
 
     let level_y = top + score_height + gap;
     let level_height = 92.0 * scale;
@@ -172,7 +173,7 @@ fn draw_hud(game: &Game, scale: f32, theme: &Theme) {
         panel_fill,
         border,
     );
-    draw_level_panel(game, left_x, level_y, panel_width, scale, theme);
+    draw_level_panel(game, left_x, level_y, panel_width, scale, theme, i18n);
 
     let lines_y = level_y + level_height + gap;
     let lines_height = 104.0 * scale;
@@ -184,25 +185,33 @@ fn draw_hud(game: &Game, scale: f32, theme: &Theme) {
         panel_fill,
         border,
     );
-    draw_lines_panel(game, left_x, lines_y, panel_width, scale, theme);
+    draw_lines_panel(game, left_x, lines_y, panel_width, scale, theme, i18n);
 
     let hold_y = lines_y + lines_height + gap;
     let hold_height = 130.0 * scale;
     draw_panel(left_x, hold_y, panel_width, hold_height, panel_fill, border);
-    draw_hold_panel(game, left_x, hold_y, panel_width, hold_height, scale, theme);
+    draw_hold_panel(game, left_x, hold_y, panel_width, hold_height, scale, i18n);
 
     let next_height = 300.0 * scale;
     draw_panel(right_x, top, panel_width, next_height, panel_fill, border);
-    draw_next_panel(game, right_x, top, panel_width, next_height, scale, theme);
+    draw_next_panel(game, right_x, top, panel_width, next_height, scale, i18n);
 
-    draw_controls_footer(width, height, scale, theme);
+    draw_controls_footer(width, height, scale, theme, i18n);
 }
 
-fn draw_score_panel(game: &Game, x: f32, y: f32, panel_width: f32, scale: f32, theme: &Theme) {
+fn draw_score_panel(
+    game: &Game,
+    x: f32,
+    y: f32,
+    panel_width: f32,
+    scale: f32,
+    theme: &Theme,
+    i18n: &I18n,
+) {
     let pad = 14.0 * scale;
     let muted = with_alpha(Color::new(0.72, 0.80, 0.90, 1.0), 0.75);
     let bright = mix_color(Color::new(0.95, 0.98, 1.0, 1.0), theme.frame_accent, 0.12);
-    draw_text_at("SCORE", x + pad, y + pad, 13.0 * scale, muted);
+    draw_text_at(&i18n.text("score"), x + pad, y + pad, 13.0 * scale, muted);
     draw_text_at(
         &format_score(game.score()),
         x + pad,
@@ -211,7 +220,7 @@ fn draw_score_panel(game: &Game, x: f32, y: f32, panel_width: f32, scale: f32, t
         bright,
     );
     draw_text_right(
-        "PTS",
+        &i18n.text("points"),
         x + panel_width - pad,
         y + pad + 32.0 * scale,
         11.0 * scale,
@@ -219,11 +228,19 @@ fn draw_score_panel(game: &Game, x: f32, y: f32, panel_width: f32, scale: f32, t
     );
 }
 
-fn draw_level_panel(game: &Game, x: f32, y: f32, panel_width: f32, scale: f32, theme: &Theme) {
+fn draw_level_panel(
+    game: &Game,
+    x: f32,
+    y: f32,
+    panel_width: f32,
+    scale: f32,
+    theme: &Theme,
+    i18n: &I18n,
+) {
     let pad = 14.0 * scale;
     let muted = with_alpha(Color::new(0.72, 0.80, 0.90, 1.0), 0.75);
     let bright = mix_color(Color::new(0.95, 0.98, 1.0, 1.0), theme.frame_accent, 0.20);
-    draw_text_at("LEVEL", x + pad, y + pad, 13.0 * scale, muted);
+    draw_text_at(&i18n.text("level"), x + pad, y + pad, 13.0 * scale, muted);
     draw_text_at(
         &format!("{:02} / {:02}", game.level(), LEVEL_COUNT),
         x + pad,
@@ -232,14 +249,17 @@ fn draw_level_panel(game: &Game, x: f32, y: f32, panel_width: f32, scale: f32, t
         bright,
     );
     draw_text_at(
-        level_name(game.level()),
+        &i18n.level_name(game.level()),
         x + pad,
         y + pad + 54.0 * scale,
         11.0 * scale,
         with_alpha(theme.frame_accent, 0.90),
     );
     draw_text_right(
-        &format!("{} MS", game.level_spec().gravity_ms),
+        &i18n.format(
+            "gravity_ms",
+            &[("value", game.level_spec().gravity_ms.to_string())],
+        ),
         x + panel_width - pad,
         y + pad + 20.0 * scale,
         11.0 * scale,
@@ -247,7 +267,15 @@ fn draw_level_panel(game: &Game, x: f32, y: f32, panel_width: f32, scale: f32, t
     );
 }
 
-fn draw_lines_panel(game: &Game, x: f32, y: f32, panel_width: f32, scale: f32, theme: &Theme) {
+fn draw_lines_panel(
+    game: &Game,
+    x: f32,
+    y: f32,
+    panel_width: f32,
+    scale: f32,
+    theme: &Theme,
+    i18n: &I18n,
+) {
     let pad = 14.0 * scale;
     let muted = with_alpha(Color::new(0.72, 0.80, 0.90, 1.0), 0.75);
     let bright = mix_color(Color::new(0.95, 0.98, 1.0, 1.0), theme.frame_accent, 0.10);
@@ -255,7 +283,7 @@ fn draw_lines_panel(game: &Game, x: f32, y: f32, panel_width: f32, scale: f32, t
     let goal = game.lines_goal();
     let progress = goal_progress(game.lines_in_level(), goal);
 
-    draw_text_at("LINES", x + pad, y + pad, 13.0 * scale, muted);
+    draw_text_at(&i18n.text("lines"), x + pad, y + pad, 13.0 * scale, muted);
     draw_text_at(
         &format!("{:03}", game.lines_total()),
         x + pad,
@@ -264,7 +292,13 @@ fn draw_lines_panel(game: &Game, x: f32, y: f32, panel_width: f32, scale: f32, t
         bright,
     );
     let goal_label_y = y + 64.0 * scale;
-    draw_text_at("GOAL", x + pad, goal_label_y, 11.0 * scale, muted);
+    draw_text_at(
+        &i18n.text("goal"),
+        x + pad,
+        goal_label_y,
+        11.0 * scale,
+        muted,
+    );
     draw_text_right(
         &format!("{} / {}", game.lines_in_level(), goal),
         x + panel_width - pad,
@@ -310,16 +344,17 @@ fn draw_hold_panel(
     panel_width: f32,
     panel_height: f32,
     scale: f32,
-    theme: &Theme,
+    i18n: &I18n,
 ) {
+    let theme = Theme::for_level(game.level());
     let pad = 14.0 * scale;
     let muted = with_alpha(Color::new(0.72, 0.80, 0.90, 1.0), 0.75);
     let accent = theme.frame_accent;
     let slot_ready = game.can_hold();
-    draw_text_at("HOLD", x + pad, y + pad, 13.0 * scale, muted);
+    draw_text_at(&i18n.text("hold"), x + pad, y + pad, 13.0 * scale, muted);
     if !slot_ready {
         draw_text_right(
-            "USED",
+            &i18n.text("used"),
             x + panel_width - pad,
             y + pad,
             11.0 * scale,
@@ -354,12 +389,12 @@ fn draw_hold_panel(
                 slot_y + slot_height * 0.5,
                 16.0 * scale,
                 alpha,
-                theme,
+                &theme,
             );
         }
         None => {
             draw_text_centered(
-                "EMPTY",
+                &i18n.text("empty"),
                 slot_x + slot_width * 0.5,
                 slot_y + slot_height * 0.5 - 7.0 * scale,
                 13.0 * scale,
@@ -376,12 +411,13 @@ fn draw_next_panel(
     panel_width: f32,
     panel_height: f32,
     scale: f32,
-    theme: &Theme,
+    i18n: &I18n,
 ) {
+    let theme = Theme::for_level(game.level());
     let pad = 14.0 * scale;
     let muted = with_alpha(Color::new(0.72, 0.80, 0.90, 1.0), 0.75);
     let accent = theme.frame_accent;
-    draw_text_at("NEXT", x + pad, y + pad, 13.0 * scale, muted);
+    draw_text_at(&i18n.text("next"), x + pad, y + pad, 13.0 * scale, muted);
 
     let preview = game.next_preview();
     let slot_gap = 8.0 * scale;
@@ -415,7 +451,7 @@ fn draw_next_panel(
             slot_y + slot_height * 0.5,
             15.0 * scale,
             1.0,
-            theme,
+            &theme,
         );
         draw_text_right(
             &format!("{}", index + 1),
@@ -427,10 +463,10 @@ fn draw_next_panel(
     }
 }
 
-fn draw_controls_footer(width: f32, height: f32, scale: f32, theme: &Theme) {
-    let hint = "LEFT/RIGHT MOVE   UP/X ROTATE   Z CCW   DOWN SOFT   SPACE DROP   C HOLD   P PAUSE   R RESTART";
+fn draw_controls_footer(width: f32, height: f32, scale: f32, theme: &Theme, i18n: &I18n) {
+    let hint = i18n.text("controls_footer");
     let size = 13.0 * scale;
-    let text_w = text_width(hint, size);
+    let text_w = text_width(&hint, size);
     let box_w = (text_w + 36.0 * scale).min(width - 16.0 * scale);
     let box_h = 26.0 * scale;
     let x = (width - box_w) * 0.5;
@@ -445,7 +481,7 @@ fn draw_controls_footer(width: f32, height: f32, scale: f32, theme: &Theme) {
         with_alpha(theme.frame_accent, 0.28),
     );
     draw_text_centered(
-        hint,
+        &hint,
         width * 0.5,
         y + (box_h - size) * 0.5 - 1.0 * scale,
         size,
@@ -453,7 +489,7 @@ fn draw_controls_footer(width: f32, height: f32, scale: f32, theme: &Theme) {
     );
 }
 
-fn draw_title(elapsed: f32, scale: f32) {
+fn draw_title(elapsed: f32, scale: f32, i18n: &I18n) {
     let width = screen_width();
     let height = screen_height();
     let theme = Theme::default();
@@ -479,15 +515,21 @@ fn draw_title(elapsed: f32, scale: f32) {
     let title_color = with_alpha(mix_color(white, accent, 0.20), pulse);
     let title_y = y + 34.0 * scale;
     draw_text_centered(
-        "TETRIS 3D",
+        &i18n.text("title"),
         center_x + 3.0 * scale,
         title_y + 4.0 * scale,
         76.0 * scale,
         with_alpha(accent, 0.28),
     );
-    draw_text_centered("TETRIS 3D", center_x, title_y, 76.0 * scale, title_color);
     draw_text_centered(
-        "A TEN-LEVEL 3D CAMPAIGN",
+        &i18n.text("title"),
+        center_x,
+        title_y,
+        76.0 * scale,
+        title_color,
+    );
+    draw_text_centered(
+        &i18n.text("subtitle"),
         center_x,
         y + 132.0 * scale,
         17.0 * scale,
@@ -522,21 +564,28 @@ fn draw_title(elapsed: f32, scale: f32) {
         with_alpha(accent, 0.75),
     );
     draw_text_centered(
-        "ENTER   START CAMPAIGN",
+        &i18n.text("start_campaign"),
         center_x,
         option_one_y + 2.0 * scale,
         23.0 * scale,
         Color::new(0.96, 0.98, 1.0, 1.0),
     );
     draw_text_centered(
-        "L   LEVEL SELECT",
+        &i18n.text("level_select"),
         center_x,
         y + 258.0 * scale,
         20.0 * scale,
         with_alpha(mix_color(white, accent, 0.35), 0.88),
     );
     draw_text_centered(
-        "CLASSIC 10 x 20 RULES  -  10 PROGRESSIVE LEVELS",
+        &i18n.format("language_toggle", &[("language", i18n.language_name())]),
+        center_x,
+        y + 300.0 * scale,
+        16.0 * scale,
+        with_alpha(mix_color(white, accent, 0.35), 0.88),
+    );
+    draw_text_centered(
+        &i18n.text("classic_rules"),
         center_x,
         y + panel_height - 40.0 * scale,
         13.0 * scale,
@@ -544,7 +593,7 @@ fn draw_title(elapsed: f32, scale: f32) {
     );
 
     draw_text_centered(
-        "ARROWS MOVE   UP/X ROTATE   SPACE HARD DROP   C HOLD",
+        &i18n.text("title_controls"),
         center_x,
         height - 42.0 * scale,
         14.0 * scale,
@@ -552,7 +601,7 @@ fn draw_title(elapsed: f32, scale: f32) {
     );
 }
 
-fn draw_level_select(game: &Game, elapsed: f32, scale: f32) {
+fn draw_level_select(game: &Game, elapsed: f32, scale: f32, i18n: &I18n) {
     let width = screen_width();
     let height = screen_height();
     let selected_theme = Theme::for_level(game.selected_level());
@@ -576,13 +625,19 @@ fn draw_level_select(game: &Game, elapsed: f32, scale: f32) {
         with_alpha(accent, 0.65),
     );
     draw_text_centered(
-        "SELECT LEVEL",
+        &i18n.text("select_level"),
         center_x,
         y + 24.0 * scale,
         40.0 * scale,
         mix_color(Color::new(0.96, 0.98, 1.0, 1.0), accent, 0.20),
     );
-    let unlocked_label = format!("UNLOCKED {:02} / {:02}", game.unlocked_level(), LEVEL_COUNT);
+    let unlocked_label = i18n.format(
+        "unlocked",
+        &[
+            ("current", format!("{:02}", game.unlocked_level())),
+            ("total", format!("{:02}", LEVEL_COUNT)),
+        ],
+    );
     draw_text_centered(
         &unlocked_label,
         center_x,
@@ -650,7 +705,7 @@ fn draw_level_select(game: &Game, elapsed: f32, scale: f32) {
         } else {
             with_alpha(Color::new(0.86, 0.92, 0.98, 1.0), 0.85)
         };
-        let title = format!("{:02}  {}", level, level_name(level));
+        let title = format!("{:02}  {}", level, i18n.level_name(level));
         draw_text_at(
             &title,
             text_x,
@@ -661,11 +716,17 @@ fn draw_level_select(game: &Game, elapsed: f32, scale: f32) {
 
         let detail = if unlocked {
             match LevelSpec::for_level(level) {
-                Some(spec) => format!("{} LINES  {} MS", spec.goal_lines, spec.gravity_ms),
+                Some(spec) => i18n.format(
+                    "level_detail",
+                    &[
+                        ("goal", spec.goal_lines.to_string()),
+                        ("gravity", spec.gravity_ms.to_string()),
+                    ],
+                ),
                 None => String::new(),
             }
         } else {
-            "LOCKED".to_owned()
+            i18n.text("locked")
         };
         let detail_color = if unlocked {
             with_alpha(card_accent, 0.88)
@@ -685,9 +746,14 @@ fn draw_level_select(game: &Game, elapsed: f32, scale: f32) {
     let detail_y = grid_bottom + 18.0 * scale;
     let selected_spec = LevelSpec::for_level(game.selected_level());
     if let Some(spec) = selected_spec {
-        let detail = format!(
-            "LEVEL {:02} GOAL {} LINES   GRAVITY {} MS   SOFT DROP {} MS",
-            spec.level, spec.goal_lines, spec.gravity_ms, spec.soft_drop_ms
+        let detail = i18n.format(
+            "selected_detail",
+            &[
+                ("level", format!("{:02}", spec.level)),
+                ("goal", spec.goal_lines.to_string()),
+                ("gravity", spec.gravity_ms.to_string()),
+                ("soft_drop", spec.soft_drop_ms.to_string()),
+            ],
         );
         draw_text_centered(
             &detail,
@@ -707,7 +773,7 @@ fn draw_level_select(game: &Game, elapsed: f32, scale: f32) {
         with_alpha(accent, 0.12),
     );
     draw_text_centered(
-        "UP/DOWN   SELECT LEVEL       ENTER   START",
+        &i18n.text("level_select_prompt"),
         center_x,
         prompt_y,
         17.0 * scale,
@@ -715,7 +781,7 @@ fn draw_level_select(game: &Game, elapsed: f32, scale: f32) {
     );
 }
 
-fn draw_modal(game: &Game, elapsed: f32, scale: f32, theme: &Theme) {
+fn draw_modal(game: &Game, elapsed: f32, scale: f32, theme: &Theme, i18n: &I18n) {
     let width = screen_width();
     let height = screen_height();
     let accent = theme.frame_accent;
@@ -752,35 +818,43 @@ fn draw_modal(game: &Game, elapsed: f32, scale: f32, theme: &Theme) {
     match game.phase() {
         GamePhase::Paused => {
             draw_text_centered(
-                "PAUSED",
+                &i18n.text("paused"),
                 center_x,
                 title_y,
                 42.0 * scale,
                 mix_color(white, accent, 0.30),
             );
-            let stats = format!(
-                "SCORE {}     LEVEL {:02}     LINES {}",
-                format_score(game.score()),
-                game.level(),
-                game.lines_total()
+            let stats = i18n.format(
+                "pause_stats",
+                &[
+                    ("score", format_score(game.score())),
+                    ("level", format!("{:02}", game.level())),
+                    ("lines", game.lines_total().to_string()),
+                ],
             );
             draw_text_centered(&stats, center_x, y + 108.0 * scale, 16.0 * scale, muted);
             draw_text_centered(
-                "P / ESC / ENTER   RESUME",
+                &i18n.text("resume"),
                 center_x,
                 y + 162.0 * scale,
                 19.0 * scale,
                 mix_color(white, accent, 0.25),
             );
             draw_text_centered(
-                "R   RESTART RUN",
+                &i18n.text("restart_run"),
                 center_x,
                 y + 198.0 * scale,
                 15.0 * scale,
                 muted,
             );
             draw_text_centered(
-                &format!("LEVEL {:02}  {}", game.level(), level_name(game.level())),
+                &i18n.format(
+                    "level_name",
+                    &[
+                        ("level", format!("{:02}", game.level())),
+                        ("name", i18n.level_name(game.level())),
+                    ],
+                ),
                 center_x,
                 y + panel_height - 40.0 * scale,
                 12.0 * scale,
@@ -789,9 +863,9 @@ fn draw_modal(game: &Game, elapsed: f32, scale: f32, theme: &Theme) {
         }
         GamePhase::LevelClear => {
             let title = if game.level() >= LEVEL_COUNT {
-                "FINAL LEVEL CLEAR".to_owned()
+                i18n.text("final_level_clear")
             } else {
-                format!("LEVEL {:02} CLEAR", game.level())
+                i18n.format("level_clear", &[("level", format!("{:02}", game.level()))])
             };
             let title_size = if game.level() >= LEVEL_COUNT {
                 34.0 * scale
@@ -805,23 +879,31 @@ fn draw_modal(game: &Game, elapsed: f32, scale: f32, theme: &Theme) {
                 title_size,
                 mix_color(white, accent, 0.30),
             );
-            let stats = format!(
-                "SCORE {}     TOTAL LINES {}",
-                format_score(game.score()),
-                game.lines_total()
+            let stats = i18n.format(
+                "level_clear_stats",
+                &[
+                    ("score", format_score(game.score())),
+                    ("lines", game.lines_total().to_string()),
+                ],
             );
             draw_text_centered(&stats, center_x, y + 104.0 * scale, 16.0 * scale, muted);
             draw_text_centered(
-                &format!("{} LINES CLEARED THIS LEVEL", game.lines_in_level()),
+                &i18n.format(
+                    "lines_cleared",
+                    &[("count", game.lines_in_level().to_string())],
+                ),
                 center_x,
                 y + 134.0 * scale,
                 15.0 * scale,
                 with_alpha(accent, 0.90),
             );
             let prompt = if game.level() >= LEVEL_COUNT {
-                "ENTER / SPACE   FINISH CAMPAIGN".to_owned()
+                i18n.text("finish_campaign")
             } else {
-                format!("ENTER / SPACE   CONTINUE TO LEVEL {:02}", game.level() + 1)
+                i18n.format(
+                    "continue_level",
+                    &[("next", format!("{:02}", game.level() + 1))],
+                )
             };
             draw_text_centered(
                 &prompt,
@@ -831,7 +913,13 @@ fn draw_modal(game: &Game, elapsed: f32, scale: f32, theme: &Theme) {
                 mix_color(white, accent, 0.25),
             );
             draw_text_centered(
-                &format!("LEVEL {:02}  {}", game.level(), level_name(game.level())),
+                &i18n.format(
+                    "level_name",
+                    &[
+                        ("level", format!("{:02}", game.level())),
+                        ("name", i18n.level_name(game.level())),
+                    ],
+                ),
                 center_x,
                 y + panel_height - 42.0 * scale,
                 12.0 * scale,
@@ -840,19 +928,27 @@ fn draw_modal(game: &Game, elapsed: f32, scale: f32, theme: &Theme) {
         }
         GamePhase::GameOver => {
             let warning = mix_color(Color::new(0.98, 0.40, 0.38, 1.0), accent, 0.20);
-            draw_text_centered("GAME OVER", center_x, title_y, 42.0 * scale, warning);
             draw_text_centered(
-                &format!("SCORE  {}", format_score(game.score())),
+                &i18n.text("game_over"),
+                center_x,
+                title_y,
+                42.0 * scale,
+                warning,
+            );
+            draw_text_centered(
+                &i18n.format("score_only", &[("score", format_score(game.score()))]),
                 center_x,
                 y + 108.0 * scale,
                 21.0 * scale,
                 white,
             );
             draw_text_centered(
-                &format!(
-                    "REACHED LEVEL {:02}  {}",
-                    game.level(),
-                    level_name(game.level())
+                &i18n.format(
+                    "reached_level",
+                    &[
+                        ("level", format!("{:02}", game.level())),
+                        ("name", i18n.level_name(game.level())),
+                    ],
                 ),
                 center_x,
                 y + 144.0 * scale,
@@ -860,14 +956,14 @@ fn draw_modal(game: &Game, elapsed: f32, scale: f32, theme: &Theme) {
                 muted,
             );
             draw_text_centered(
-                &format!("TOTAL LINES  {}", game.lines_total()),
+                &i18n.format("total_lines", &[("lines", game.lines_total().to_string())]),
                 center_x,
                 y + 172.0 * scale,
                 15.0 * scale,
                 muted,
             );
             draw_text_centered(
-                "R / ENTER   TRY AGAIN",
+                &i18n.text("try_again"),
                 center_x,
                 y + 218.0 * scale,
                 19.0 * scale,
@@ -876,30 +972,30 @@ fn draw_modal(game: &Game, elapsed: f32, scale: f32, theme: &Theme) {
         }
         GamePhase::Victory => {
             let gold = mix_color(white, Color::new(1.0, 0.82, 0.35, 1.0), 0.45);
-            draw_text_centered("VICTORY", center_x, title_y, 44.0 * scale, gold);
+            draw_text_centered(&i18n.text("victory"), center_x, title_y, 44.0 * scale, gold);
             draw_text_centered(
-                "ALL TEN LEVELS CLEARED",
+                &i18n.text("all_levels_cleared"),
                 center_x,
                 y + 104.0 * scale,
                 19.0 * scale,
                 with_alpha(accent, 0.95),
             );
             draw_text_centered(
-                &format!("FINAL SCORE  {}", format_score(game.score())),
+                &i18n.format("final_score", &[("score", format_score(game.score()))]),
                 center_x,
                 y + 142.0 * scale,
                 22.0 * scale,
                 white,
             );
             draw_text_centered(
-                &format!("TOTAL LINES  {}", game.lines_total()),
+                &i18n.format("total_lines", &[("lines", game.lines_total().to_string())]),
                 center_x,
                 y + 176.0 * scale,
                 15.0 * scale,
                 muted,
             );
             draw_text_centered(
-                "R / ENTER   PLAY AGAIN",
+                &i18n.text("play_again"),
                 center_x,
                 y + 220.0 * scale,
                 19.0 * scale,
